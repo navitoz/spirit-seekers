@@ -11,7 +11,7 @@ const FAM = {
   hum:  { idle: 'Idle', idleC: 'Idle', walk: 'Walk', run: 'Run', atk: 'Weapon', heavy: 'Weapon', taunt: 'Jump', cast: 'Punch', hit: 'HitReact', death: 'Death', spawn: 'Jump' },
 };
 // scale = tamaño (1 ≈ 2 m de alto); hover = vuela a esa altura
-const KINDS = {
+export const KINDS = {
   hongo:     { name: 'Hongo saltarín',   model: 'Mushnub',          fam: 'blob', hp: 30, dmg: 8,  speed: 4.0, chase: 3.6, range: 1.7, xp: 6,  scale: 0.62, crystals: [1, 2] },
   pinchudo:  { name: 'Pinchudo',         model: 'Green_Spiky_Blob', fam: 'blob', hp: 44, dmg: 10, speed: 3.6, chase: 3.3, range: 1.8, xp: 8,  scale: 0.6,  crystals: [1, 3] },
   baba:      { name: 'Baba rosa',        model: 'Pink_Slime',       fam: 'blob', hp: 26, dmg: 8,  speed: 4.4, chase: 3.9, range: 1.6, xp: 5,  scale: 0.5,  crystals: [1, 2] },
@@ -24,6 +24,9 @@ const KINDS = {
   duende:    { name: 'Duende del garrote', model: 'Blue_Demon',     fam: 'hum',  hp: 92, dmg: 16, speed: 4.8, chase: 4.4, range: 2.2, xp: 18, scale: 1.0,  crystals: [3, 5], heavy: 0.35, slam: 3.2 },
   orco:      { name: 'Orco',             model: 'Orc',              fam: 'hum',  hp: 110, dmg: 18, speed: 4.6, chase: 4.2, range: 2.3, xp: 22, scale: 1.1, crystals: [4, 6], heavy: 0.4, slam: 3.4 },
   reyhongo:  { name: 'Rey Hongo',        model: 'Mushroom_King',    fam: 'hum',  hp: 340, dmg: 22, speed: 5.0, chase: 4.6, range: 2.9, xp: 70, scale: 1.65, crystals: [14, 20], heavy: 0.5, slam: 4.4, elite: true, title: 'Rey Hongo' },
+  corrupto:  { name: 'Espíritu corrompido', model: 'Ghost',        fam: 'fly',  hp: 58, dmg: 12, speed: 4.6, chase: 4.4, range: 1.9, xp: 14, scale: 0.6, crystals: [2, 4], hover: 0.35, dungeon: true },
+  titan:     { name: 'Orco Titán',       model: 'Orc',              fam: 'hum',  hp: 900, dmg: 26, speed: 4.4, chase: 4.0, range: 4.2, xp: 120, scale: 2.6, crystals: [25, 35], heavy: 0.55, slam: 6.0, elite: true, title: 'Orco Titán', tint: '#9a86c8', dungeon: true },
+  reycorrupto: { name: 'Rey Hongo Corrompido', model: 'Mushroom_King', fam: 'hum', hp: 2300, dmg: 26, speed: 3.4, chase: 3.4, range: 6, xp: 300, scale: 4.2, crystals: [0, 0], elite: true, boss: true, title: 'Rey Hongo Corrompido', tint: '#9a7ac8', dungeon: true },
   jefeorco:  { name: 'Jefe Orco',        model: 'Orc',              fam: 'hum',  hp: 380, dmg: 24, speed: 5.2, chase: 4.8, range: 3.0, xp: 80, scale: 1.75, crystals: [16, 22], heavy: 0.5, slam: 4.6, elite: true, title: 'Jefe Orco', tint: '#c8a0ff' },
 };
 export const MONSTER_MODELS = [...new Set(Object.values(KINDS).map(k => k.model))];
@@ -39,7 +42,7 @@ const NIGHT_POOL = ['fantasma', 'fantasma', 'murcielago'];
 const SIZE = {};   // altura del modelo original (para escalar a cada monstruo)
 const STATUS_COL = { burn: new THREE.Color('#ff7a2a'), slow: new THREE.Color('#7fdcff'), stun: new THREE.Color('#fff36a') };
 
-class Enemy {
+export class Enemy {
   constructor(game, kind, gltf, pos) {
     this.game = game; this.k = KINDS[kind]; this.kind = kind; this.A = FAM[this.k.fam];
     if (!SIZE[this.k.model]) { const b = new THREE.Box3().setFromObject(gltf.scene); SIZE[this.k.model] = { h: b.max.y - b.min.y, y0: b.min.y }; }
@@ -244,7 +247,7 @@ export class Enemies {
     this.spawnT -= dt; this.capT = Math.max(0, (this.capT || 0) - dt);
     const alive = this.list.filter(e => e.state !== 'dead').length;
     const max = Math.round(night > 0.5 ? 11 : 5);
-    if (this.spawnT <= 0 && !g.cinematic && !g.commands?.sakuraOn) {
+    if (this.spawnT <= 0 && !g.cinematic && !g.commands?.sakuraOn && !g.dungeon?.active) {
       this.spawnT = night > 0.5 ? 4 : 8;
       if (alive < max) {
         for (let tries = 0; tries < 10; tries++) {
@@ -267,7 +270,7 @@ export class Enemies {
       }
     }
     for (const e of this.list) {
-      if (e.pos.distanceTo(pl.pos) > (e.k.elite ? 160 : 110) && e.state !== 'dead') e.remove = true;
+      if (!e.k.dungeon && e.pos.distanceTo(pl.pos) > (e.k.elite ? 160 : 110) && e.state !== 'dead') e.remove = true;
       e.update(dt, night);
     }
     this.list = this.list.filter(e => { if (e.remove) { e.dispose(); return false; } return true; });

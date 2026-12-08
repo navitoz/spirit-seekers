@@ -90,6 +90,7 @@ export class Player {
   }
 
   respawn() {
+    if (this.game.dungeon?.active) this.game.dungeon.leave(true);
     this.dead = false; this.hp = this.maxHp; this.lock = 0; this.oneShot = null;
     this.pos.copy(PLACES.camp).add(new THREE.Vector3(0, 0, 4)); this.pos.y = height(this.pos.x, this.pos.z);
     this.play('Idle', 0.01);
@@ -142,9 +143,10 @@ export class Player {
     this.vy -= 26 * dt;
     const next = this.pos.clone().addScaledVector(vel, dt);
     // no alejarse nadando de la isla
-    if (!this.game.commands?.sakuraOn && Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
+    if (!this.game.commands?.sakuraOn && !this.game.dungeon?.active && Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
     next.y = this.pos.y + this.vy * dt;
     this.game.world.collide(next, 0.55);
+    this.game.dungeon?.constrain(next, this.pos);
     const ground = height(next.x, next.z);
     const wasSwim = this.swimming;
     // nadar: cuando el agua cubre más que la cintura
@@ -238,6 +240,7 @@ export class Player {
     const gh = height(want.x, want.z) + 0.8;
     if (want.y < gh) want.y = gh;
     want.y = Math.max(want.y, 0.8);
+    if (this.game.dungeon?.active) want = this.game.dungeon.fixCamera(target, want);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
     this.camPos.lerp(want, 1 - Math.exp(-dt * (this.camBlocked ? 30 : 12)));
     camera.position.copy(this.camPos);

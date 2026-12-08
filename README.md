@@ -26,11 +26,20 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Amistad** de 5 corazones: sube peleando, usando poderes y **acariciándolos (F)**. Da poder extra y, desde ♥3, regalos de cristales.
 - Escena de evolución con destello y partículas.
 
-## Parte 4 (actual) — Equipo
+## Parte 4 — Equipo
 - **Tito el mercader** abrió su puesto en el campamento: acércate y pulsa **F** para hablar con él.
 - **Amuletos del Vínculo** I / II / III (60, 160 y 360 ◆): te siguen **4, 5 y 7 espíritus**. El colgante se ve en el pecho de tu héroe. Los poderes de los nuevos espíritus van en las teclas **4 5 6 7**.
 - **Comida**: Baya dulce (cura 30), Bollo de miel (cura 70), Pastel estelar (cura todo y regenera), Té de pétalos (más velocidad), Galleta de espíritu (+XP al equipo) y Caramelo de amistad (+cariño). **V** come lo que cure; **I** abre la mochila. Los monstruos a veces sueltan comida y los jefes siempre dejan un pastel.
 - **Mejoras del extractor**: Núcleo potente (+daño), Rayo amable (captura más rápida), Carga rápida y Lente lejana (más alcance de captura). El cristal brilla más con cada mejora.
+
+## Parte 5 (actual) — Cueva Raíz (calabozo)
+- Entrada en la puerta de raíces del norte del valle (pulsa **F**, necesitas al menos un espíritu). Nivel recomendado 8+.
+- Calabozo completo con 8 zonas: entrada con estatuas de guardianes, **pasillo de púas** (trampa: espera o salta), **Sala de los Pilares** (las rejas se cierran y llegan 2 oleadas), galería, **cámara del tesoro** con cofre, **Caverna de Cristal** y el **Trono del Rey Hongo**.
+- Muchos detalles: antorchas que parpadean, estandartes que ondean, cadenas, calaveras, barriles, cristales brillantes, poza oscura, raíces colgando, polvo flotante, runas mágicas y un árbol‑raíz corrompido con corazón latiendo.
+- **Espíritus corrompidos**: al vencerlos se purifican y los puedes capturar con **E**.
+- **Mini‑jefe Orco Titán** (≈5 m) en la Caverna de Cristal.
+- **Jefe final: Rey Hongo Corrompido** (≈8 m) con barra de vida arriba, música propia y 3 fases: barrido, salto aplastante, **ondas** (¡salta para esquivarlas!), abanico de esporas, invoca súbditos y, enfurecido, lluvia de rocas.
+- Recompensas: ◆ cristales, pasteles y galletas, XP para el equipo y el espíritu **mítico Raíztral**, que solo nace del corazón de la cueva. Luego un portal te devuelve al valle.
 
 ## Gráficos y ambiente
 - Niebla que se acumula en los valles y toma el color del sol, rayos de sol entre los árboles.

@@ -214,6 +214,7 @@ export class SakuraWorld {
     const g = this.game, pl = g.player;
     if (this.active) { g.commands.say('Ya estás aquí 🌸', 'err'); return false; }
     if (pl.swimming) { g.commands.say('Sal del agua primero 🌊', 'err'); return false; }
+    if (g.dungeon?.active) { g.commands.say('Desde la cueva no llega la magia del 13·07·24… sal primero 🌸', 'err'); return false; }
     if (!this.group) this.build();
     this.active = true; this.timer = DURATION; this.t = 0; this.heartT = 0.5;
     this.prev = { pos: pl.pos.clone(), time: g.world.time, wTimer: g.weather?.timer };

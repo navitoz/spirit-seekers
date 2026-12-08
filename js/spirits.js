@@ -33,6 +33,7 @@ export const SPECIES = {
   cefiro:    { name: 'Céfiro',    type: 'viento', rarity: 'epico', form: 'bird',       body: '#bfe8ff', belly: '#ffffff', accent: '#ffffff', crown: true, desc: 'Ave del viento. Aparece en la pradera de noche.' },
   lumbreon:  { name: 'Lumbreón',  type: 'fuego',  rarity: 'epico', form: 'salamander', body: '#3a2a3a', belly: '#ff8a3a', accent: '#ff3a1a', horns: true, crystals: true, desc: 'Dragoncito de magma. Vive en el cráter.' },
   silvano:   { name: 'Silvano',   type: 'planta', rarity: 'legendario', form: 'mossball', body: '#2f9a5a', belly: '#d8ffcf', accent: '#ffe27a', crown: true, horns: true, desc: 'Guardián del claro secreto. Muy pocos lo han visto.' },
+  raiztral:  { name: 'Raíztral',  type: 'planta', rarity: 'mitico', form: 'mossball', body: '#3a7a4a', belly: '#f0e2a8', accent: '#c08cff', crown: true, horns: true, desc: 'El corazón de la Cueva Raíz, purificado. Dicen que de él nacieron todos los bosques.', noSpawn: true },
   marea:     { name: 'Marealis',  type: 'agua',   rarity: 'legendario', form: 'jelly', body: '#3a6bff', belly: '#b8f0ff', accent: '#ffffff', crown: true, crystals: true, desc: 'Señor de las mareas. Duerme en cofres antiguos.' },
 };
 
@@ -42,7 +43,7 @@ export const EVO_NAMES = {
   pyrron: ['Pyrrolar', 'Pyrrodrako'], glubulo: ['Glubelia', 'Glubaluna'], musgoloco: ['Musgarbo', 'Musgarón'],
   rocadillo: ['Rocadón', 'Rocatitán'], plumin: ['Plumero', 'Plumbravo'], brasita: ['Brasaria', 'Brasánima'],
   corallux: ['Coralina', 'Coralmagna'], brotin: ['Brotón', 'Brotárbol'], cuarzon: ['Cuarzórax', 'Cuarzomonte'],
-  cefiro: ['Cefirel', 'Cefiregio'], lumbreon: ['Lumbrax', 'Lumbragón'], silvano: ['Silvanor', 'Silvarca'], marea: ['Mareón', 'Marealis Rey'],
+  cefiro: ['Cefirel', 'Cefiregio'], lumbreon: ['Lumbrax', 'Lumbragón'], silvano: ['Silvanor', 'Silvarca'], raiztral: ['Raíztralis', 'Raíztral Ancestral'], marea: ['Mareón', 'Marealis Rey'],
 };
 export function speciesStageName(id, stage) { return stage ? (EVO_NAMES[id]?.[stage - 1] || SPECIES[id].name + STAGE_NAMES[stage]) : SPECIES[id].name; }
 // Requisitos de evolución: nivel, esencias (duplicados capturados) y corazones de amistad

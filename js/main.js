@@ -14,6 +14,7 @@ import { Player, HEROES } from './player.js';
 import { buildAnimeHero, prepareHeroClips, updateAnimeHero } from './heroes.js';
 import { Commands } from './commands.js';
 import { Shop } from './shop.js';
+import { Dungeon } from './dungeon.js';
 import { Enemies, Combat, MONSTER_MODELS } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
@@ -70,7 +71,7 @@ class Game {
 
   // ---------------- Guardado ----------------
   loadSave() {
-    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} } };
+    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, dungeon: { cleared: 0, runs: 0 } };
     try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) return Object.assign(blank, s); } catch (e) { /* sin guardado */ }
     return blank;
   }
@@ -129,6 +130,7 @@ class Game {
     this.fx = new FX(this); this.powers = new Powers(this); this.timeScale = 1;
     this.commands = new Commands(this);
     this.shop = new Shop(this);
+    this.dungeon = new Dungeon(this);
     this.enemies = new Enemies(this, this.gltf);
     this.weather = new Weather(this);
     this.settingsPanel = new SettingsPanel(this);
@@ -181,7 +183,7 @@ class Game {
     $('btnNew').onclick = () => {
       this.audio.unlock();
       if (this.save.hero && !this.confirmNew) { this.confirmNew = true; $('btnNew').textContent = '¿Seguro? Se borra tu partida'; return; }
-      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, shopIntro: false });
+      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, dungeon: { cleared: 0, runs: 0 }, shopIntro: false });
       this.showSelect();
     };
     // gente de prueba alrededor del campamento para la pantalla de título
@@ -453,7 +455,7 @@ class Game {
 
   // ---------------- Espíritus salvajes ----------------
   updateWildSpawns(dt) {
-    if (this.commands?.sakuraOn) return;
+    if (this.commands?.sakuraOn || this.dungeon?.active) return;
     this.wildT = (this.wildT || 0) - dt;
     const pl = this.player, night = this.world.night;
     for (const s of this.wild) if (s.pos.distanceTo(pl.pos) > 95 && !s.fixed) s.gone = true;
@@ -640,7 +642,7 @@ class Game {
     this.save.crystals += n; this.shop.drop(e);
     this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 25, { color: new THREE.Color('#7ff0ff'), size: 0.45, spread: 0.6, vel: [0, 3, 0], velRand: 3, grav: 5, life: 1 });
     for (const s of this.party) { this.gainXp(s, e.k.xp); s.friend += 1 * this.player.hero.friendBonus; }
-    if (e.k.elite) {
+    if (e.k.elite && !e.k.boss) {
       this.slowMo = 0.8; this.fx.shake(0.7);
       this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), 80, { color: new THREE.Color('#ffd36a'), size: 0.7, spread: 1, vel: [0, 5, 0], velRand: 6, grav: 4, life: 1.4 });
       this.ui.toast(`<b>¡Derrotaste al ${e.k.title}!</b> +${n} ◆`, true); this.audio.chest();
@@ -736,6 +738,7 @@ class Game {
     const ch = this.nearChest;
     if (ch && !ch.opened && !this.cinematic) this.openChest(ch);
     else if (this.shop.near && !this.cinematic) { this.input.keys.clear(); this.shop.open(); }
+    else if (this.dungeon.interact()) { /* cueva */ }
     else this.pet();
   }
 
@@ -790,6 +793,7 @@ class Game {
     this.powers.update(dt);
     this.commands.update(dt);
     this.shop.update(dt);
+    this.dungeon.update(dt);
     this.updateGrowth(dt);
     this.player.update(dt, this.input);
     if (this.input.mdx || this.input.mdy) this.lockUsed = (this.lockUsed || 0) + dt;
@@ -816,11 +820,11 @@ class Game {
       if (d < 60 && Math.random() < dt * (W.night > 0.5 ? 10 : 4)) this.particles.emit(ch.group.position.clone().add(new THREE.Vector3(0, 1, 0)), { color: new THREE.Color('#ffd36a'), size: 0.35, spread: 1.2, vel: [0, 1, 0], life: 1.4 });
       if (d < 3.2) this.nearChest = ch;
     }
-    this.ui.prompt(this.nearChest && !this.cinematic ? 'Pulsa <b>F</b> para abrir el cofre' : this.shop.near && !this.cinematic && !this.uiOpen ? 'Pulsa <b>F</b> para hablar con <b>Tito</b> 🛒' : (this.player.pos.distanceTo(PLACES.dungeon) < 14 ? '<b>Cueva Raíz</b> · Sellada. Se abrirá en la próxima parte del juego.' : null));
+    this.ui.prompt(this.nearChest && !this.cinematic ? 'Pulsa <b>F</b> para abrir el cofre' : this.shop.near && !this.cinematic && !this.uiOpen ? 'Pulsa <b>F</b> para hablar con <b>Tito</b> 🛒' : this.dungeon.prompt());
 
     // zona
     const zn = zoneAt(this.player.pos.x, this.player.pos.z);
-    const zname = this.commands?.sakuraOn ? '🌸 Rincón Sakura · 13·07·24' : this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
+    const zname = this.dungeon?.active ? this.dungeon.zoneName() : this.commands?.sakuraOn ? '🌸 Rincón Sakura · 13·07·24' : this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
     if (zname !== this.lastZone) { this.lastZone = zname; $('zone').textContent = zname; }
 
     this.fx.update(dt, this.camera);
@@ -850,7 +854,7 @@ class Game {
       // rayos de sol: posición del sol en pantalla
       const W = this.world, useRays = this.settings.rays && QUALITIES[this.quality].rays;
       let str = 0;
-      if (useRays) {
+      if (useRays && !this.dungeon?.active) {
         const moon = W.night > 0.5, dir = W.skyU.sunDir.value.clone().multiplyScalar(moon ? -1 : 1);
         const sp = this.camera.position.clone().addScaledVector(dir, 1000).project(this.camera);
         const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);

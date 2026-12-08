@@ -113,6 +113,32 @@ export class Audio {
   combo() { [392, 523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.45, 'sawtooth', 0.04, 0, i * 0.05)); this.tone(130, 0.9, 'triangle', 0.12, -40); }
   alarm() { [440, 330, 440, 330].forEach((f, i) => this.tone(f, 0.22, 'square', 0.04, 0, i * 0.2)); }
   enemyCast() { this.tone(300, 0.35, 'sawtooth', 0.03, 300); }
+  // calabozo
+  roar() { this.tone(110, 1.3, 'sawtooth', 0.12, -60); this.tone(73, 1.5, 'square', 0.06, -30); this.noise(1.2, 0.22, 300); this.noise(0.9, 0.12, 900, 0.1); }
+  rumble() { this.noise(2.2, 0.25, 120); this.tone(45, 2.2, 'sine', 0.18, -10); }
+  gate() { this.noise(0.6, 0.18, 700); [0, 0.12, 0.24, 0.36].forEach(d => this.tone(180, 0.1, 'square', 0.03, -40, d)); this.tone(70, 0.4, 'sine', 0.15, -20, 0.5); }
+  caveStart() {
+    // goteo y viento lejano
+    if (!this.ctx) return; this.caveStop();
+    this.caveT = setInterval(() => { if (Math.random() < 0.6) this.tone(1400 + Math.random() * 900, 0.12, 'sine', 0.03, -700); if (Math.random() < 0.15) this.noise(1.6, 0.04, 300); }, 900);
+  }
+  caveStop() { if (this.caveT) clearInterval(this.caveT); this.caveT = null; }
+  // música de jefe: bajo pulsante, tambores y una melodía menor
+  bossStart() {
+    if (!this.ctx) return; this.bossStop();
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12), bass = [38, 38, 41, 36], mel = [62, 65, 64, 62, 60, 62, 57, 58];
+    let step = 0;
+    const tick = () => {
+      const b = bass[Math.floor(step / 8) % 4];
+      if (step % 2 === 0) this.tone(hz(b), 0.22, 'sawtooth', 0.07, 0);
+      if (step % 4 === 0) { this.tone(60, 0.25, 'sine', 0.22, -30); this.noise(0.08, 0.1, 150); }
+      if (step % 8 === 4) this.noise(0.15, 0.12, 1800);
+      if (step % 4 === 2) this.tone(hz(mel[(step / 4 | 0) % 8] + 12), 0.3, 'triangle', 0.035, 0);
+      step++;
+    };
+    this.bossT = setInterval(tick, 150);
+  }
+  bossStop() { if (this.bossT) clearInterval(this.bossT); this.bossT = null; }
   charge(k) { this.tone(300 + k * 700, 0.07, 'sine', 0.02 + k * 0.02); }
   chargeShot() { this.tone(1320, 0.4, 'sawtooth', 0.06, -900); this.noise(0.3, 0.15, 2000); this.tone(180, 0.4, 'sine', 0.12, -80); }
   pet() { this.tone(880, 0.12, 'sine', 0.06, 200); this.tone(1175, 0.18, 'sine', 0.05, 0, 0.1); }
