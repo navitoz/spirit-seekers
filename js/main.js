@@ -83,7 +83,7 @@ class Game {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITIES[this.quality]?.ratio || 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITIES[this.quality]?.ratio || 1) * (this.settings?.perf ? (this.dynScale || 1) : 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
@@ -834,10 +834,31 @@ class Game {
     this.hudT = (this.hudT || 0) - dt;
     if (this.hudT <= 0) { this.hudT = 0.1; this.ui.update(); }
     this.saveT = (this.saveT || 0) + dt; if (this.saveT > 15) { this.saveT = 0; this.writeSave(); }
-    this.autoQuality(dt);
+    this.autoQuality(dt); this.perfTick(dt);
     this.render();
   }
 
+  // Modo rendimiento: mismos gráficos, menos trabajo para la tarjeta
+  perfTick(dt) {
+    const S = this.settings, R = this.renderer;
+    this.fpsAcc = (this.fpsAcc || 0) + dt; this.fpsN = (this.fpsN || 0) + 1;
+    if (this.fpsAcc >= 0.5) {
+      this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0;
+      const cur = this.dynScale || 1; let k = cur;
+      if (S.perf) { if (this.fps < 50) k = Math.max(0.7, cur - 0.1); else if (this.fps > 57 && cur < 1) k = Math.min(1, cur + 0.05); }
+      else k = 1;
+      if (Math.abs(k - cur) > 0.001) { this.dynScale = k; this.resize(); }
+      let el = $('fps'); if (!el) { el = document.createElement('div'); el.id = 'fps'; document.body.appendChild(el); }
+      el.classList.toggle('hidden', !S.showFps);
+      el.textContent = Math.round(this.fps) + ' FPS' + (S.perf && this.dynScale < 1 ? ` · res ${Math.round(this.dynScale * 100)}%` : '');
+    }
+    // sombras: se recalculan cada 2 cuadros
+    R.shadowMap.autoUpdate = !S.perf;
+    if (S.perf) { this.shF = (this.shF || 0) + 1; R.shadowMap.needsUpdate = this.shF % 2 === 0; }
+    // en la cueva no se dibuja lo que la niebla ya tapa
+    const far = S.perf && this.dungeon?.active ? 120 : 3000;
+    if (this.camera.far !== far) { this.camera.far = far; this.camera.updateProjectionMatrix(); }
+  }
   autoQuality(dt) {
     if (this.qDone) return;
     this.qT = (this.qT || 0) + dt; this.qF = (this.qF || 0) + 1;

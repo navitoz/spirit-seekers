@@ -18,7 +18,7 @@ export const QUALITIES = {
 };
 
 const DEFAULTS = {
-  sens: 1, invertY: false, fov: 58, quality: 'alta', rays: true, weather: true, shake: true, numbers: true, hint: true,
+  sens: 1, invertY: false, fov: 58, quality: 'alta', perf: false, showFps: false, rays: true, weather: true, shake: true, numbers: true, hint: true,
   vol: 0.8, music: 0.6, sfx: 1, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])),
 };
 
@@ -79,12 +79,14 @@ export class SettingsPanel {
       h += '<button class="btn small" id="sResetKeys">Restaurar teclas</button>';
     } else if (this.tab === 'graficos') {
       h += '<div class="row"><span>Calidad</span><div class="seg">' + Object.entries(QUALITIES).map(([k, q]) => `<button data-q="${k}" class="${S.quality === k ? 'on' : ''}">${q.name}</button>`).join('') + '</div></div>';
+      h += check('sPerf', 'Modo rendimiento', S.perf, 'Más FPS con los mismos gráficos: ajusta la resolución según los FPS y optimiza sombras');
+      h += check('sFps', 'Mostrar FPS', S.showFps);
       h += check('sRays', 'Rayos de sol', S.rays, 'Luz que se cuela entre los árboles (Alta y Ultra)');
       h += check('sWeather', 'Clima dinámico', S.weather, 'Lluvia, tormentas, niebla y arcoíris');
       h += check('sShake', 'Temblor de cámara', S.shake);
       h += check('sNums', 'Números de daño', S.numbers);
       h += check('sHint', 'Mostrar ayuda de teclas', S.hint);
-      h += '<p class="note">Si el juego va lento, prueba <b>Media</b> o <b>Baja</b>.</p>';
+      h += '<p class="note">Si el juego va lento, activa primero el <b>Modo rendimiento</b> (no cambia el aspecto). Si aún va lento, prueba <b>Media</b>.</p>';
     } else {
       h += range('sVol', 'Volumen general', 0, 1, 0.05, S.vol, v => Math.round(v * 100) + '%');
       h += range('sMusic', 'Música y ambiente', 0, 1, 0.05, S.music, v => Math.round(v * 100) + '%');
@@ -94,7 +96,7 @@ export class SettingsPanel {
     const bindR = (id, key, num = true) => { const el = $(id); if (!el) return; el.oninput = () => { S[key] = num ? +el.value : el.value; el.nextElementSibling.textContent = ({ sSens: v => (+v).toFixed(2) + '×', sFov: v => v + '°' }[id] || (v => Math.round(v * 100) + '%'))(el.value); this.commit(); }; };
     const bindC = (id, key) => { const el = $(id); if (!el) return; el.onchange = () => { S[key] = el.checked; this.commit(); }; };
     bindR('sSens', 'sens'); bindR('sFov', 'fov'); bindR('sVol', 'vol'); bindR('sMusic', 'music'); bindR('sSfx', 'sfx');
-    bindC('sInv', 'invertY'); bindC('sRays', 'rays'); bindC('sWeather', 'weather'); bindC('sShake', 'shake'); bindC('sNums', 'numbers'); bindC('sHint', 'hint');
+    bindC('sPerf', 'perf'); bindC('sFps', 'showFps'); bindC('sInv', 'invertY'); bindC('sRays', 'rays'); bindC('sWeather', 'weather'); bindC('sShake', 'shake'); bindC('sNums', 'numbers'); bindC('sHint', 'hint');
     document.querySelectorAll('#setBody .kbtn').forEach(b => b.onclick = () => { this.waiting = b.dataset.k; this.render(); });
     document.querySelectorAll('#setBody .seg button').forEach(b => b.onclick = () => { S.quality = b.dataset.q; this.commit(); this.render(); });
     const rk = $('sResetKeys'); if (rk) rk.onclick = () => { S.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); this.commit(); this.render(); };
