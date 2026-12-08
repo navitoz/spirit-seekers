@@ -10,7 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World, height, zoneAt, PLACES, ZONE_NAMES, CHEST_SPOTS } from './world.js';
 import { Particles, glowTexture as glowTex } from './particles.js';
 import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW, speciesStageName, evoNeeds, xpNeed, MAX_LEVEL } from './spirits.js';
-import { Player, HEROES } from './player.js';
+import { Player, HEROES, stylizeHero } from './player.js';
 import { Enemies, Combat } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
@@ -106,7 +106,7 @@ class Game {
   // ---------------- Carga ----------------
   async load() {
     const loader = new GLTFLoader();
-    const files = ['Mage', 'Rogue', 'Skeleton_Minion', 'Skeleton_Warrior'];
+    const files = ['Navi', 'Valo', 'Skeleton_Minion', 'Skeleton_Warrior'];
     const prog = {}; const upd = () => { const v = Object.values(prog); $('loadbar').style.width = (v.reduce((a, b) => a + b, 0) / files.length * 85) + '%'; };
     const gl = await Promise.all(files.map(async (f) => {
       const json = await (await fetch(`models/${f}.gltf.json`)).json();
@@ -198,7 +198,7 @@ class Game {
     [['navi', -1.6], ['valo', 1.6]].forEach(([id, x]) => {
       const gl = this.gltf[HEROES[id].model];
       const m = skClone(gl.scene);
-      m.traverse(o => { if (o.isMesh) { o.castShadow = true; if (HEROES[id].hide.includes(o.name)) o.visible = false; } });
+      stylizeHero(m);
       m.position.set(base.x + x, height(base.x + x, base.z), base.z); m.rotation.y = 0;
       const mixer = new THREE.AnimationMixer(m); const idle = mixer.clipAction(gl.animations.find(a => a.name === 'Idle')); idle.play();
       this.scene.add(m); this.selModels[id] = { m, mixer, gl, idle };

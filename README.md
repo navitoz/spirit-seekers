@@ -31,6 +31,10 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - Clima dinámico: despejado, nublado, lluvia, tormenta con rayos, niebla de madrugada y **arcoíris** al terminar de llover.
 - Suelo mojado con charcos, gotas en el agua, reflejo del cielo y brillo del sol sobre el lago.
 - Sombras de nubes moviéndose por el suelo, hierba que se aparta al pasar, hojas que caen, auroras y estrellas fugaces.
+- **Texturas en todo el mundo** (hechas con código): pasto, tierra, arena, roca en las pendientes, corteza, musgo, tela de la tienda y madera, con relieve.
+- **Árboles con hojas de verdad**: copas con cientos de racimos de hojas, pinos con ramas de agujas, arbustos frondosos.
+- **Agua mejorada**: olas pequeñas en dos direcciones, luz ondulante (cáusticas) en el fondo del lago y **se puede nadar** (con ondas y salpicaduras).
+- **Navi y Valo nuevos**: personajes con cara, pelo y traje de explorador, en estilo caricatura, con animaciones de correr, rodar, lanzar, nadar y más.
 - **Ajustes** (P → Ajustes): sensibilidad del ratón, invertir eje, campo de visión, cambiar teclas, calidad (Baja/Media/Alta/Ultra), volumen y más.
 
 ## Controles
@@ -41,5 +45,6 @@ Sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.
 
 ## Créditos
 - Motor 3D: [three.js](https://threejs.org) (MIT).
-- Personajes y esqueletos: KayKit de Kay Lousberg (CC0) — www.kaylousberg.com
+- Navi y Valo: Universal Base Characters, Modular Character Outfits y Universal Animation Library de Quaternius (CC0) — quaternius.com
+- Esqueletos enemigos: KayKit de Kay Lousberg (CC0) — www.kaylousberg.com
 - Espíritus, mundo, efectos y sonido: hechos con código para este juego.

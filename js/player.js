@@ -1,16 +1,35 @@
 // Jugador (Navi / Valo): modelo animado, controles en tercera persona y cámara.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { height, PLACES } from './world.js';
+import { height, PLACES, R } from './world.js';
+// agua: se nada cuando el fondo está más hondo que esto; el cuerpo flota a esta altura
+export const SWIM_DEPTH = 1.5, SWIM_Y = 0.02;
 
+// Modelos: Universal Base Characters + Modular Outfits + Universal Animation Library de Quaternius (CC0)
+export const HERO_SCALE = 1.25;
+// Estilo caricatura para que encajen con el mundo: cabeza, manos y pies más grandes; colores más vivos y mate.
+export function stylizeHero(model) {
+  const B = (n) => model.getObjectByName(n);
+  B('Head')?.scale.setScalar(1.42);
+  for (const n of ['hand_l', 'hand_r']) B(n)?.scale.setScalar(1.15);
+  for (const n of ['foot_l', 'foot_r']) B(n)?.scale.setScalar(1.12);
+  B('spine_03')?.scale.set(1.06, 1, 1.06);
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.frustumCulled = false;
+    const m = o.material = o.material.clone();
+    if (!/Eye/.test(m.name)) { m.roughness = 0.78; m.metalness = 0; m.color.multiplyScalar(1.18); }
+  });
+  model.scale.setScalar(HERO_SCALE);
+}
 export const HEROES = {
   navi: {
-    name: 'Navi', model: 'Mage', hide: ['Mage_Hat', 'Spellbook', 'Spellbook_open', '2H_Staff', '1H_Wand'],
+    name: 'Navi', model: 'Navi', hide: [],
     walk: 6.5, run: 11.5, jump: 9.5, dodgeCd: 0.55, doubleJump: true, friendBonus: 1, captureBonus: 1,
     perk: 'Mejor movilidad', perkDesc: 'Corre más rápido, salta más alto, doble salto y esquiva más seguido.',
   },
   valo: {
-    name: 'Valo', model: 'Rogue', hide: ['Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Knife', 'Throwable'],
+    name: 'Valo', model: 'Valo', hide: [],
     walk: 6, run: 9.8, jump: 8.5, dodgeCd: 0.9, doubleJump: false, friendBonus: 1.6, captureBonus: 1.25,
     perk: 'Mejor amistad', perkDesc: 'Los espíritus le toman cariño más rápido y se dejan capturar con más facilidad.',
   },
@@ -21,16 +40,20 @@ export class Player {
     this.game = game; this.heroId = heroId; this.hero = HEROES[heroId];
     this.model = skClone(gltf.scene);
     this.model.traverse(o => {
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (this.hero.hide.includes(o.name)) o.visible = false; }
+      if (o.isMesh) { o.receiveShadow = false; if (this.hero.hide.includes(o.name)) o.visible = false; }
     });
-    this.hand = this.model.getObjectByName('handslot.r');
+    stylizeHero(this.model);
+    this.hand = this.model.getObjectByName('hand_l');
     this.buildExtractor();
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {};
     for (const clip of gltf.animations) this.actions[clip.name] = this.mixer.clipAction(clip);
-    for (const n of ['Jump_Full_Short', 'Dodge_Forward', 'Spellcast_Shoot', '1H_Melee_Attack_Slice_Diagonal', 'Hit_A', 'Death_A', 'Cheer', 'Interact', 'PickUp']) {
+    for (const n of ['Jump_Full_Short', 'Jump_Land', 'Dodge_Forward', 'Spellcast_Shoot', 'Hit_A', 'Death_A', 'Cheer', 'Interact', 'PickUp', 'Chest_Open', 'Consume', 'Throw']) {
       const a = this.actions[n]; if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
     }
+    // ritmo de algunas animaciones para que encajen con el juego
+    const fit = { Dodge_Forward: 0.55, Jump_Full_Short: 0.35, Hit_A: 0.4 };
+    for (const [n, d] of Object.entries(fit)) { const a = this.actions[n]; if (a) a.timeScale = a.getClip().duration / d; }
     this.current = null; this.play('Idle');
     this.mixer.addEventListener('finished', (e) => { if (e.action === this.oneShot) { this.oneShot = null; this.lock = 0; } });
 
@@ -55,7 +78,7 @@ export class Player {
     const ring2 = ring1.clone(); ring2.position.z = 0.32;
     const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), this.crystalMat); crystal.position.z = 0.5; crystal.scale.set(1, 1, 1.6);
     g.add(body, ring1, ring2, crystal);
-    g.rotation.set(0, 0, 0); g.position.set(0, 0.05, 0);
+    g.rotation.set(0, 0, 0); g.position.set(0, 0.02, 0.02); g.scale.setScalar(0.62);
     this.extractor = g; this.crystal = crystal;
     (this.hand || this.model).add(g);
   }
@@ -116,11 +139,12 @@ export class Player {
     const moving = mv.lengthSq() > 0.01; if (moving) mv.normalize();
     this.running = input.run && moving && !input.capture;
     let speed = moving ? (this.running ? H.run : H.walk) : 0;
+    if (this.swimming) speed *= this.running ? 0.62 : 0.6;
     if (input.capture) speed *= 0.35;
     if (this.lock > 0 && this.onGround && !this.dodgeT) speed *= 0.25;
 
     // esquivar
-    if (input.dodge && this.dodgeCd <= 0 && this.onGround) {
+    if (input.dodge && this.dodgeCd <= 0 && this.onGround && !this.swimming) {
       this.dodgeT = 0.45; this.dodgeCd = H.dodgeCd + 0.45; this.dodgeDir = (moving ? mv.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
       this.oneshot('Dodge_Forward', 0.45); this.game.audio.whoosh();
     }
@@ -132,19 +156,33 @@ export class Player {
     this.idleT = (this.speedNow < 0.3 && !input.capture && this.lock <= 0) ? (this.idleT || 0) + dt : 0;
 
     // salto
-    if (input.jump) {
+    if (input.jump && this.swimming) { if (performance.now() - (this.strokeT || 0) > 500) { this.strokeT = performance.now(); this.game.particles.burst(new THREE.Vector3(this.pos.x, 0.1, this.pos.z), 12, { color: new THREE.Color('#e8fbff'), size: 0.35, spread: 0.8, vel: [0, 3, 0], velRand: 2, life: 0.6 }); } }
+    else if (input.jump) {
       if (this.onGround) { this.vy = H.jump; this.onGround = false; this.jumps = 1; this.oneshot('Jump_Full_Short', 0.1); this.game.audio.jump(); }
       else if (H.doubleJump && this.jumps === 1) { this.vy = H.jump * 0.9; this.jumps = 2; this.game.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 14, { color: new THREE.Color('#bff6ff'), size: 0.4, spread: 0.8, vel: [0, -1, 0], velRand: 3, life: 0.5 }); this.game.audio.jump(); }
     }
     this.vy -= 26 * dt;
     const next = this.pos.clone().addScaledVector(vel, dt);
-    // no entrar al mar profundo
-    if (height(next.x, next.z) < -1.6) { next.x = this.pos.x; next.z = this.pos.z; }
+    // no alejarse nadando de la isla
+    if (Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
     next.y = this.pos.y + this.vy * dt;
     this.game.world.collide(next, 0.55);
-    const gy = Math.max(height(next.x, next.z), -1.2);
-    if (next.y <= gy) { next.y = gy; if (!this.onGround && this.vy < -12) this.game.audio.land(); this.vy = 0; this.onGround = true; this.jumps = 0; }
-    else if (next.y > gy + 0.3) this.onGround = false;
+    const ground = height(next.x, next.z);
+    const wasSwim = this.swimming;
+    // nadar: cuando el agua cubre más que la cintura
+    this.swimming = ground < -SWIM_DEPTH && next.y < SWIM_Y + 0.6;
+    if (this.swimming) {
+      this.swimT = (this.swimT || 0) + dt;
+      const surf = SWIM_Y + Math.sin(this.swimT * 2.4) * 0.06;
+      this.vy = 0; next.y += (surf - next.y) * Math.min(1, dt * 6); this.onGround = true; this.jumps = 0;
+      if (!wasSwim) { this.game.audio.splash?.(); this.game.particles.burst(new THREE.Vector3(next.x, 0.1, next.z), 26, { color: new THREE.Color('#e8fbff'), size: 0.45, spread: 1.2, vel: [0, 4, 0], velRand: 2.5, life: 0.8 }); this.game.fx?.shake(0.1); }
+      if (this.speedNow > 0.5 && Math.random() < dt * 14) this.game.particles.emit(new THREE.Vector3(next.x, 0.12, next.z), { color: new THREE.Color('#ffffff'), size: 0.35, spread: 0.7, vel: [0, 0.8, 0], life: 0.6 });
+      if (Math.random() < dt * (this.speedNow > 0.5 ? 6 : 1.5)) this.game.world.ripple?.(next.x, next.z, this.speedNow > 0.5 ? 1.4 : 0.8);
+    } else {
+      const gy = Math.max(ground, -SWIM_DEPTH - 0.3);
+      if (next.y <= gy) { next.y = gy; if (!this.onGround && this.vy < -12) this.game.audio.land(); this.vy = 0; this.onGround = true; this.jumps = 0; }
+      else if (next.y > gy + 0.3) this.onGround = false;
+    }
     this.pos.copy(next);
 
     // orientación: hacia donde se mueve, o hacia la cámara si captura/ataca
@@ -156,14 +194,19 @@ export class Player {
 
     // animación base
     if (!this.oneShot) {
-      if (input.capture) this.play('Spellcasting', 0.15);
+      if (this.swimming) this.play(this.speedNow > 0.5 ? 'Swim' : 'Swim_Idle', 0.25);
+      else if (input.capture) this.play('Spellcasting', 0.15);
       else if (!this.onGround) this.play('Jump_Idle', 0.2);
       else if (this.speedNow > H.walk + 0.5) this.play('Running_A');
+      else if (this.speedNow > 3.2) this.play('Jog');
       else if (this.speedNow > 0.5) this.play('Walking_A');
       else this.play('Idle');
     }
-    if (this.current === this.actions.Running_A) this.current.setEffectiveTimeScale(this.speedNow / 10);
-    if (this.current === this.actions.Walking_A) this.current.setEffectiveTimeScale(this.speedNow / 5);
+    if (this.current === this.actions.Swim) this.current.setEffectiveTimeScale(0.7 + this.speedNow / 8);
+    if (this.extractor) this.extractor.visible = !this.swimming;
+    if (this.current === this.actions.Running_A) this.current.setEffectiveTimeScale(this.speedNow / 11);
+    if (this.current === this.actions.Jog) this.current.setEffectiveTimeScale(this.speedNow / 6.2);
+    if (this.current === this.actions.Walking_A) this.current.setEffectiveTimeScale(this.speedNow / 2.6);
     // polvo al correr
     if (this.running && this.onGround && Math.random() < dt * 20) this.game.particles.emit(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), { color: new THREE.Color('#e8e0c8'), size: 0.5, spread: 0.6, vel: [0, 0.6, 0], life: 0.5 });
     this.placeModel(dt);
