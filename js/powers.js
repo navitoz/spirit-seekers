@@ -41,6 +41,12 @@ export class FX {
     edge.scale.setScalar(radius); fill.scale.setScalar(0.01); g.add(edge, fill); this.game.scene.add(g);
     const r = { m: g, fill, edge, t: 0, dur, radius, kind: 'tele' }; this.rings.push(r); return r;
   }
+  clear() {
+    for (const n of this.nums) n.el.remove(); this.nums = [];
+    for (const r of this.rings) this.game.scene.remove(r.m); this.rings = [];
+    for (const o of this.objs) this.game.scene.remove(o.obj); this.objs = [];
+    this.shakeAmt = 0;
+  }
   add(obj, life, upd) { this.game.scene.add(obj); this.objs.push({ obj, t: 0, life, upd }); return obj; }
   update(dt, camera) {
     const W = innerWidth, H = innerHeight, v = new THREE.Vector3();

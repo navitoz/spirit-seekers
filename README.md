@@ -32,7 +32,12 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Comida**: Baya dulce (cura 30), Bollo de miel (cura 70), Pastel estelar (cura todo y regenera), Té de pétalos (más velocidad), Galleta de espíritu (+XP al equipo) y Caramelo de amistad (+cariño). **V** come lo que cure; **I** abre la mochila. Los monstruos a veces sueltan comida y los jefes siempre dejan un pastel.
 - **Mejoras del extractor**: Núcleo potente (+daño), Rayo amable (captura más rápida), Carga rápida y Lente lejana (más alcance de captura). El cristal brilla más con cada mejora.
 
-## Parte 6 (actual) — Historia, misiones, mapa y tutorial
+## Lobby y salir al menú (v0.6)
+- En la pausa (Esc / P) hay **🏠 Salir al menú**: guarda la partida y vuelve al lobby, también desde la Cueva Raíz o el jardín secreto.
+- El lobby muestra a tu héroe con tus espíritus junto a la fogata y una tarjeta con tu partida: misión actual, cristales, espíritus, especies, tótems, Cueva Raíz y tiempo jugado.
+- **Continuar aventura**, **Nueva partida** (pide confirmación antes de borrar), **Ajustes** y **📜 Novedades**.
+
+## Parte 6 — Historia, misiones, mapa y tutorial
 - **Historia**: la corrupción del Rey Hongo hizo brotar un **tótem corrompido** en cada una de las 5 zonas. Purifícalos y derrota al rey para salvar el Valle Verde (**Capítulo 1**).
 - **Abuela Brisa** 🦉 (en la puerta de la carpa del campamento): da las **misiones principales** con diálogos y recompensas. Encima de su cabeza verás **!** (tiene algo para ti) o **?** (misión en curso).
 - **Rufo el explorador** 🧭: **encargos** que se repiten (derrotar monstruos, capturar espíritus de un elemento, purificar corrompidos, usar poderes, comer…) a cambio de cristales y comida.

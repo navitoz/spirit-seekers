@@ -15,7 +15,7 @@ import { buildAnimeHero, prepareHeroClips, updateAnimeHero } from './heroes.js';
 import { Commands } from './commands.js';
 import { Shop } from './shop.js';
 import { Dungeon } from './dungeon.js';
-import { Story } from './story.js';
+import { Story, MAIN as MAIN_QUESTS } from './story.js';
 import { Enemies, Combat, MONSTER_MODELS } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
@@ -78,7 +78,7 @@ class Game {
   }
   writeSave() {
     const s = this.save;
-    s.party = this.party.map(x => x.toSave()); s.reserve = this.reserve.map(x => x.toSave()); s.time = this.world.time;
+    s.party = this.party.map(x => x.toSave()); s.reserve = this.reserve.map(x => x.toSave()); s.time = this.world.time; s.savedAt = Date.now();
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* almacenamiento no disponible */ }
   }
 
@@ -178,29 +178,123 @@ class Game {
   showTitle() {
     this.mode = 'title';
     this.ui.show('title');
-    $('btnContinue').classList.toggle('hidden', !this.save.hero);
-    $('btnNew').textContent = this.save.hero ? 'Nueva partida' : 'Empezar';
+    const has = !!this.save.hero;
+    $('title').classList.toggle('fresh', !has);
+    $('btnContinue').classList.toggle('hidden', !has);
+    $('btnNew').textContent = has ? '✨ Nueva partida' : '✨ Empezar aventura';
+    $('btnNew').classList.toggle('primary', !has);
     $('btnContinue').onclick = () => { this.audio.unlock(); this.startGame(this.save.hero, false); };
-    $('btnNew').onclick = () => {
-      this.audio.unlock();
-      if (this.save.hero && !this.confirmNew) { this.confirmNew = true; $('btnNew').textContent = '¿Seguro? Se borra tu partida'; return; }
-      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, dungeon: { cleared: 0, runs: 0 }, shopIntro: false, story: null });
+    const fresh = () => {
+      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, dungeon: { cleared: 0, runs: 0 }, shopIntro: false, story: null, playT: 0 });
       this.showSelect();
     };
-    // gente de prueba alrededor del campamento para la pantalla de título
-    if (!this.titleSpirits) {
-      this.titleSpirits = ['musgoloco', 'pyrron', 'plumin', 'glubulo', 'rocadillo'].map((id, i) => {
-        const a = i / 5 * Math.PI * 2;
-        const p = PLACES.camp.clone().add(new THREE.Vector3(Math.cos(a) * 6, 0, Math.sin(a) * 6));
-        const s = new Spirit(this, id, { pos: p, home: p }); s.wanderR = 2;
-        return s;
-      });
+    $('btnNew').onclick = () => { this.audio.unlock(); if (has) { $('lbConfirm').classList.remove('hidden'); $('lbNo').focus(); } else fresh(); };
+    $('lbNo').onclick = () => $('lbConfirm').classList.add('hidden');
+    $('lbYes').onclick = () => { $('lbConfirm').classList.add('hidden'); fresh(); };
+    $('btnNews').onclick = () => { this.audio.unlock(); $('lbNews').classList.remove('hidden'); };
+    $('lbNewsClose').onclick = () => $('lbNews').classList.add('hidden');
+    this.renderLobby();
+    this.buildLobbyScene();
+  }
+
+  // tarjeta con el resumen de la partida guardada
+  renderLobby() {
+    const s = this.save, el = $('lbCard');
+    if (!s.hero) { el.innerHTML = '<p class="lbwelcome">Una isla llena de espíritus te espera. Elige a tu buscador y empieza tu aventura 🌿</p>'; return; }
+    const st = s.story || {}, h = HEROES[s.hero];
+    const q = st.main !== undefined ? MAIN_QUESTS[st.main] : MAIN_QUESTS[0];
+    const purified = Object.values(st.purified || {}).filter(Boolean).length;
+    const t = Math.floor((s.playT || 0) / 60), time = t >= 60 ? `${Math.floor(t / 60)} h ${t % 60} m` : `${t} min`;
+    const ago = s.savedAt ? Math.round((Date.now() - s.savedAt) / 60000) : null;
+    const agoTxt = ago === null ? '' : ago < 1 ? 'Guardado hace un momento' : ago < 60 ? `Guardado hace ${ago} min` : ago < 1440 ? `Guardado hace ${Math.round(ago / 60)} h` : `Guardado hace ${Math.round(ago / 1440)} días`;
+    const party = (s.party || []).map(d => { const sp = SPECIES[d.s]; if (!sp) return ''; const c = TYPES[sp.type]?.glow || '#fff'; return `<span><i style="background:${c};color:${c}"></i>${esc(speciesStageName(d.s, d.st || 0))}${d.sh ? ' ✦' : ''} <em>Nv ${d.l}</em></span>`; }).join('');
+    el.innerHTML = `<div class="lbhead"><div class="lbav">${s.hero === 'valo' ? '🎀' : '🧢'}</div><div><b>${esc(h.name)}</b><small>Buscador de espíritus${agoTxt ? ' · ' + agoTxt : ''}</small></div></div>`
+      + `<div class="lbquest"><em>Misión actual</em>${q ? q.title : '🌟 Capítulo 1 completo'}</div>`
+      + `<div class="lbstats"><div><b>💎 ${s.crystals || 0}</b>cristales</div><div><b>🐾 ${(s.party || []).length + (s.reserve || []).length}</b>espíritus</div><div><b>📖 ${Object.keys(s.caught || {}).length}</b>especies</div>`
+      + `<div><b>🌸 ${purified}/5</b>tótems</div><div><b>⚔️ ${s.dungeon?.cleared ? '×' + s.dungeon.cleared : '—'}</b>Cueva Raíz</div><div><b>⏱ ${time}</b>jugado</div></div>`
+      + (party ? `<div class="lbparty">${party}</div>` : '');
+  }
+
+  // héroe guardado y sus espíritus posando en el campamento
+  buildLobbyScene() {
+    this.clearLobbyScene();
+    const s = this.save, c = PLACES.camp;
+    const hp = c.clone().add(new THREE.Vector3(1.2, 0, 2.5)); hp.y = height(hp.x, hp.z);
+    this.lobbyAt = hp;
+    this.lobbyNpcs(false);
+    if (s.hero) {
+      const gl = this.gltf.Hero_Rig, m = buildAnimeHero(gl, s.hero);
+      m.position.copy(hp); m.rotation.y = -0.25;
+      const mixer = new THREE.AnimationMixer(m); const idle = mixer.clipAction(gl.animations.find(a => a.name === 'Idle')); idle.play();
+      this.scene.add(m); this.lobbyHero = { m, mixer, gl, idle, t: 3 };
     }
+    const list = s.hero && s.party?.length ? s.party.map(d => ({ s: d.s, st: d.st || 0, sh: !!d.sh, l: d.l })) : ['musgoloco', 'pyrron', 'plumin', 'glubulo', 'rocadillo'].map(id => ({ s: id }));
+    this.titleSpirits = list.filter(d => SPECIES[d.s]).map((d, i, arr) => {
+      const a = s.hero ? Math.PI * (0.9 + i / Math.max(1, arr.length - 1) * 0.9) : i / arr.length * Math.PI * 2;
+      const r = s.hero ? 2.6 : 6, base = s.hero ? hp : c;
+      const p = base.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r * (s.hero ? 0.8 : 1)));
+      const sp = new Spirit(this, d.s, { pos: p, home: p, stage: d.st, shiny: d.sh, level: d.l });
+      sp.wanderR = s.hero ? 1.2 : 2; return sp;
+    });
+  }
+  lobbyNpcs(on) {
+    const r = this.story?.npcs?.rufo; if (!r) return;
+    r.m.visible = on; if (r.mark) r.mark.visible = on;
+  }
+  clearLobbyScene() {
+    this.lobbyNpcs(true);
+    if (this.lobbyHero) { this.scene.remove(this.lobbyHero.m); this.lobbyHero = null; }
+    if (this.titleSpirits) { this.titleSpirits.forEach(sp => sp.dispose()); this.titleSpirits = null; }
+  }
+  lobbyCheer() {
+    const s = this.lobbyHero; if (!s) return;
+    const a = s.mixer.clipAction(s.gl.animations.find(x => x.name === 'Cheer')); a.setLoop(THREE.LoopOnce); a.reset().play();
+    s.idle.crossFadeTo(a, 0.2); s.happy = 1.4; setTimeout(() => { if (this.lobbyHero !== s) return; s.idle.reset().play(); a.crossFadeTo(s.idle, 0.3); }, 1400);
+  }
+
+  // salir de la partida y volver al lobby
+  exitToLobby() {
+    if (!this.playing || this._exiting) return;
+    this._exiting = true;
+    this.paused = false; this.ui.show('pause', false);
+    if (this.cinematic) { this.cinematic = null; this.ui.letterbox(false); this.ui.cineText(null); }
+    if (this.shop.isOpen) this.shop.close();
+    if (this.commands.isOpen) this.commands.close();
+    this.story.reset();
+    if (this.dungeon.active) this.dungeon.leave(true);
+    if (this.commands.gardenOn) this.commands.garden.exit();
+    this.writeSave();
+    // limpiar el mundo de la partida
+    for (const e of this.enemies.list) e.dispose(); this.enemies.list = [];
+    for (const sh of this.combat.shots) { this.scene.remove(sh.obj); sh.obj.material?.dispose?.(); } this.combat.shots = [];
+    this.fx.clear?.();
+    const C = this.commands;
+    if (C.whale) { this.scene.remove(C.whale.m, C.whale.sh); C.whale = null; }
+    for (const f of C.frutis) if (!f.dead) { f.dead = true; this.scene.remove(f.model); f.bar?.dispose(this.scene); } C.frutis = [];
+    for (const sp of [...this.wild, ...this.party, ...this.reserve]) sp.dispose();
+    this.wild = []; this.party = []; this.reserve = [];
+    this.partyLights.forEach(l => { l.intensity = 0; });
+    if (this.player) { this.scene.remove(this.player.model); this.player = null; }
+    this.capture = null; this.beam.visible = this.beamCore.visible = false; this.ui.setCapture(null); this.ui.setCharge(0); this.ui.prompt('');
+    this.input.keys.clear(); this.input.hold = false; this.input.capture = false; document.exitPointerLock?.();
+    this.playing = false; this.uiOpen = false; this.lastZone = null;
+    this.ui.show('hud', false); this.ui.show('lockhint', false);
+    this.audio.duck = false;
+    let f = $('lbfade'); if (!f) { f = document.createElement('div'); f.id = 'lbfade'; document.body.appendChild(f); }
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    this.showTitle();
+    this._exiting = false;
+  }
+
+  syncChests() {
+    for (const ch of this.chests || []) { ch.opened = this.save.chests.includes(ch.id); ch.lid.rotation.x = ch.opened ? -1.9 : 0; }
   }
 
   showSelect() {
     this.mode = 'select';
     this.ui.show('title', false); this.ui.show('select');
+    if (this.lobbyHero) { this.scene.remove(this.lobbyHero.m); this.lobbyHero = null; }
+    if (!this.titleSpirits?.length || this.titleSpirits.length < 5) { this.clearLobbyScene(); this.titleSpirits = ['musgoloco', 'pyrron', 'plumin', 'glubulo', 'rocadillo'].map(id => new Spirit(this, id, { pos: PLACES.camp.clone(), home: PLACES.camp.clone() })); this.titleSpirits.forEach(s => { s.wanderR = 2; }); }
     this.selModels = {};
     for (const [i, s] of (this.titleSpirits || []).entries()) { const p = PLACES.camp.clone().add(new THREE.Vector3((i - 2) * 2.4, 0, -3.5)); s.setPos(p); s.home.copy(p); }
     const base = PLACES.camp.clone().add(new THREE.Vector3(0, 0, 2));
@@ -228,8 +322,10 @@ class Game {
   startGame(heroId, isNew) {
     this.ui.show('title', false); this.ui.show('select', false);
     if (this.selModels) { for (const s of Object.values(this.selModels)) this.scene.remove(s.m); this.selModels = null; }
-    if (this.titleSpirits) { this.titleSpirits.forEach(s => s.dispose()); this.titleSpirits = null; }
+    this.clearLobbyScene();
+    $('lbConfirm').classList.add('hidden'); $('lbNews').classList.add('hidden');
     this.save.hero = heroId;
+    this.syncChests();
     this.player = new Player(this, heroId, this.gltf[HEROES[heroId].model]);
     // restaurar espíritus
     const mk = (d) => new Spirit(this, d.s, { id: d.id, level: d.l, stage: d.st, shiny: !!d.sh, friend: d.f, xp: d.x, state: 'party', pos: this.player.pos.clone().add(new THREE.Vector3(Math.random() * 3 - 1.5, 0, 2 + Math.random() * 2)) });
@@ -671,6 +767,11 @@ class Game {
   // ---------------- Entrada ----------------
   bindInput() {
     const I = this.input;
+    addEventListener('keydown', (e) => {
+      if (this.playing || e.code !== 'Escape') return;
+      if (this.settingsPanel?.isOpen && !this.settingsPanel.waiting) { this.settingsPanel.open(false); return; }
+      $('lbConfirm').classList.add('hidden'); $('lbNews').classList.add('hidden');
+    });
     const key = (e, down) => {
       if (!this.playing || this.settingsPanel?.waiting || this.commands?.isOpen) return;
       if (this.settingsPanel?.isOpen) { if (down && (e.code === 'Escape' || e.code === 'KeyP')) this.settingsPanel.open(false); return; }
@@ -727,6 +828,7 @@ class Game {
     $('btnSettings').onclick = () => this.settingsPanel.open(true);
     $('btnTitleSettings').onclick = () => this.settingsPanel.open(true);
     $('btnSave').onclick = () => { this.writeSave(); this.ui.toast('Partida guardada.'); };
+    $('btnExit').onclick = () => this.exitToLobby();
   }
 
   updateLockHint() { $('lockhint').classList.toggle('hidden', document.pointerLockElement === this.canvas || !!this.cinematic || this.uiOpen || this.lockUsed > 3); }
@@ -771,13 +873,20 @@ class Game {
     if (this.mode === 'title' || this.mode === 'select') {
       const t = performance.now() / 1000;
       const c = PLACES.camp.clone(); c.y = height(c.x, c.z);
-      if (this.mode === 'title') { this.camera.position.set(c.x + Math.cos(t * 0.05) * 34, c.y + 13, c.z + Math.sin(t * 0.05) * 34); this.camera.lookAt(c.x, c.y + 3, c.z); }
+      if (this.mode === 'title' && this.lobbyHero) {
+        const h = this.lobbyAt, L = this.lobbyHero;
+        this.camera.position.set(h.x - 2.2 + Math.sin(t * 0.18) * 0.9, h.y + 2.3 + Math.sin(t * 0.23) * 0.15, h.z + 7.4);
+        this.camera.lookAt(h.x - 2.4, h.y + 1.25, h.z);
+        L.mixer.update(dt); updateAnimeHero(L.m, dt, 0, L.happy > 0); L.happy = (L.happy || 0) - dt;
+        L.t -= dt; if (L.t <= 0) { L.t = 9 + Math.random() * 6; this.lobbyCheer(); }
+      } else if (this.mode === 'title') { this.camera.position.set(c.x + Math.cos(t * 0.05) * 34, c.y + 13, c.z + Math.sin(t * 0.05) * 34); this.camera.lookAt(c.x, c.y + 3, c.z); }
       else { this.camera.position.set(c.x, c.y + 2.6, c.z + 9.5); this.camera.lookAt(c.x, c.y + 1.6, c.z + 2); }
       for (const s of this.titleSpirits || []) s.update(dt, W.night);
       for (const s of Object.values(this.selModels || {})) { s.mixer.update(dt); updateAnimeHero(s.m, dt, 0, s.happy > 0); s.happy = (s.happy || 0) - dt; }
       this.render(); return;
     }
     if (!this.player) { this.render(); return; }
+    if (this.playing && !this.cinematic) this.save.playT = (this.save.playT || 0) + dt;
 
     this.readMove();
     if (this.uiOpen) { this.input.f = this.input.r = 0; }

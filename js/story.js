@@ -22,7 +22,7 @@ export const TOTEMS = [
 const ZONE_TOTEM = Object.fromEntries(TOTEMS.map(t => [t.zone, t]));
 
 // ---------------- misiones principales (Abuela Brisa) ----------------
-const MAIN = [
+export const MAIN = [
   { id: 'hablar', title: 'La guardiana del valle', desc: 'Habla con la <b>Abuela Brisa</b> en el campamento.', type: 'talk', n: 1,
     end: ['¡Ah, por fin llega alguien con un extractor de espíritus! Soy la <b>Abuela Brisa</b>, guardiana de este valle.',
       'Hace unas lunas, el <b>Rey Hongo</b> despertó en lo profundo de la Cueva Raíz… y su corrupción empezó a subir por las raíces.',
@@ -187,6 +187,15 @@ export class Story {
     return s.story;
   }
   // partida nueva: tutorial · partida vieja: directo con la Abuela Brisa
+  // al salir al lobby: cerrar ventanas y cancelar el ritual
+  reset() {
+    const g = this.game;
+    if (this.mapOpen) this.toggleMap(false);
+    this.dlg = null; this.ritual = null; this.lastQ = null;
+    for (const id of ['dlg', 'map', 'compass', 'tut', 'quest']) document.getElementById(id)?.classList.add('hidden');
+    if (this.beam) this.beam.visible = false;
+    g.uiOpen = false;
+  }
   init(isNew) {
     const S = this.S, g = this.game;
     if (!isNew && S.tut === 0 && (g.party.length || g.reserve.length)) {
