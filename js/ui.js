@@ -1,6 +1,7 @@
 // Interfaz: HUD, mensajes, enciclopedia, cinemáticas (barras y títulos).
 import * as THREE from 'three';
 import { SPECIES, TYPES, RARITY, buildSpiritModel } from './spirits.js';
+import { POWERS } from './powers.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,6 +54,7 @@ export class UI {
     $('clock').textContent = g.world.clockText;
     $('sunmoon').className = g.world.night > 0.5 ? 'moon' : 'sun';
     $('crystals').textContent = g.save.crystals;
+    this.updatePowers();
   }
 
   renderParty() {
@@ -61,11 +63,37 @@ export class UI {
     for (let i = 0; i < g.maxParty; i++) {
       const s = g.party[i];
       if (!s) { h += `<div class="slot empty">Espacio libre</div>`; continue; }
-      const T = TYPES[s.sp.type];
-      h += `<div class="slot"><span class="dot" style="background:${T.color}55;border:2px solid ${RARITY[s.sp.rarity].color}"><img src="${this.thumb(s)}" alt="" style="width:40px;height:32px;object-fit:contain"></span>
-        <span><b>${esc(s.name)}${s.shiny ? ' ✦' : ''}</b><small>Nv ${s.level} · ${T.name}</small></span></div>`;
+      const T = TYPES[s.sp.type], P = POWERS[s.sp.type];
+      h += `<div class="slot" data-i="${i}"><span class="key">${i + 1}</span><span class="dot" style="background:${T.color}55;border:2px solid ${RARITY[s.sp.rarity].color}"><img src="${this.thumb(s)}" alt="" style="width:40px;height:32px;object-fit:contain"><i class="cd"></i><em class="cdt"></em></span>
+        <span><b>${esc(s.name)}${s.shiny ? ' ✦' : ''}</b><small>Nv ${s.level} · ${P.icon} ${P.name}</small></span></div>`;
     }
     el.innerHTML = h;
+    this.updatePowers();
+  }
+  updatePowers() {
+    const g = this.game; if (!g.powers) return;
+    document.querySelectorAll('#party .slot[data-i]').forEach(el => {
+      const s = g.party[+el.dataset.i]; if (!s) return;
+      const k = (s.skillCd || 0) / g.powers.cdMax(s);
+      el.querySelector('.cd').style.background = k > 0 ? `conic-gradient(rgba(10,14,30,.72) ${k * 360}deg, transparent 0)` : 'none';
+      el.querySelector('.cdt').textContent = k > 0 ? Math.ceil(s.skillCd) : '';
+      el.classList.toggle('ready', !(k > 0));
+    });
+    const av = g.powers.available(), c = $('combochip');
+    if (!av) c.classList.add('hidden');
+    else {
+      c.classList.remove('hidden');
+      const cd = g.powers.comboCd;
+      c.classList.toggle('ready', cd <= 0);
+      c.innerHTML = `<span class="key">R</span> <b>${esc(av.combo.name)}</b> <small>${esc(av.a.sp.name)} + ${esc(av.b.sp.name)}</small>${cd > 0 ? `<em>${Math.ceil(cd)}s</em>` : ''}`;
+      c.style.setProperty('--c1', av.combo.colors[0]); c.style.setProperty('--c2', av.combo.colors[1]);
+    }
+  }
+  setCharge(k) {
+    const r = $('charge'); if (!r) return;
+    if (k <= 0) { if (!r.classList.contains('hidden')) r.classList.add('hidden'); return; }
+    r.classList.remove('hidden'); r.classList.toggle('full', k > 0.95);
+    $('chargearc').style.strokeDashoffset = String(176 * (1 - k));
   }
 
   setCapture(screen, progress, name) {

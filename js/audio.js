@@ -48,5 +48,17 @@ export class Audio {
   chest() { [392, 523, 659, 784, 988, 1318].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.08, 0, i * 0.09)); }
   levelUp() { [659, 784, 988].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.08, 0, i * 0.07)); }
   pop() { this.tone(260, 0.18, 'triangle', 0.08, 500); this.noise(0.15, 0.1, 400); }
+  power(type) {
+    const f = { fuego: 220, agua: 520, planta: 392, tierra: 110, viento: 660 }[type] || 400;
+    this.tone(f, 0.5, 'triangle', 0.09, f * 0.8); this.tone(f * 1.5, 0.35, 'sine', 0.06, f, 0.06);
+    if (type === 'tierra' || type === 'viento') this.noise(0.6, 0.14, type === 'tierra' ? 200 : 1400);
+  }
+  boom() { this.tone(90, 0.6, 'sine', 0.22, -50); this.noise(0.45, 0.25, 260); }
+  splash() { this.noise(0.5, 0.18, 1800); this.tone(700, 0.3, 'sine', 0.04, 300); }
+  combo() { [392, 523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.45, 'sawtooth', 0.04, 0, i * 0.05)); this.tone(130, 0.9, 'triangle', 0.12, -40); }
+  alarm() { [440, 330, 440, 330].forEach((f, i) => this.tone(f, 0.22, 'square', 0.04, 0, i * 0.2)); }
+  enemyCast() { this.tone(300, 0.35, 'sawtooth', 0.03, 300); }
+  charge(k) { this.tone(300 + k * 700, 0.07, 'sine', 0.02 + k * 0.02); }
+  chargeShot() { this.tone(1320, 0.4, 'sawtooth', 0.06, -900); this.noise(0.3, 0.15, 2000); this.tone(180, 0.4, 'sine', 0.12, -80); }
   death() { this.tone(220, 1.2, 'sawtooth', 0.06, -150); }
 }

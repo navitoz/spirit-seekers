@@ -6,14 +6,28 @@ import { glowTexture } from './particles.js';
 
 const KINDS = {
   minion:  { model: 'Skeleton_Minion',  hp: 34, dmg: 9,  speed: 4.2, chase: 3.6, range: 1.9, xp: 6,  scale: 1.0, crystals: [1, 2] },
-  warrior: { model: 'Skeleton_Warrior', hp: 90, dmg: 16, speed: 4.8, chase: 4.4, range: 2.2, xp: 18, scale: 1.25, crystals: [3, 5] },
+  warrior: { model: 'Skeleton_Warrior', hp: 90, dmg: 16, speed: 4.8, chase: 4.4, range: 2.2, xp: 18, scale: 1.25, crystals: [3, 5], heavy: 0.35, slam: 3.2 },
+  mage:    { model: 'Skeleton_Minion',  hp: 30, dmg: 11, speed: 4.0, chase: 3.8, range: 13, xp: 12, scale: 1.0, crystals: [2, 3], ranged: true, tint: '#b48cff', eye: '#c06aff' },
+  captain: { model: 'Skeleton_Warrior', hp: 340, dmg: 22, speed: 5.2, chase: 4.8, range: 2.8, xp: 70, scale: 1.7, crystals: [14, 20], heavy: 0.5, slam: 4.4, elite: true, tint: '#ffd9a0', eye: '#ffb020' },
 };
+const STATUS_COL = { burn: new THREE.Color('#ff7a2a'), slow: new THREE.Color('#7fdcff'), stun: new THREE.Color('#fff36a') };
 
 class Enemy {
   constructor(game, kind, gltf, pos) {
     this.game = game; this.k = KINDS[kind]; this.kind = kind;
     this.model = skClone(gltf.scene); this.model.scale.setScalar(this.k.scale);
-    this.model.traverse(o => { if (o.isMesh) { o.castShadow = true; if (/Arrow|Crossbow|Quiver|Staff|Shield_Large/.test(o.name)) o.visible = false; if (o.material && /Eyes/.test(o.name)) { o.material = o.material.clone(); o.material.emissive = new THREE.Color('#ff3a2a'); o.material.emissiveIntensity = 3; } } });
+    // materiales propios por enemigo (para el destello al recibir golpes y los tintes de cada clase)
+    this.mats = [];
+    this.model.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true; if (/Arrow|Crossbow|Quiver|Staff|Shield_Large/.test(o.name)) o.visible = false;
+      if (!o.material) return;
+      o.material = o.material.clone();
+      if (/Eyes/.test(o.name)) { o.material.emissive = new THREE.Color(this.k.eye || '#ff3a2a'); o.material.emissiveIntensity = 3; return; }
+      if (this.k.tint) o.material.color.multiply(new THREE.Color(this.k.tint));
+      if (o.material.emissive) this.mats.push(o.material);
+    });
+    this.flash = 0; this.st = { burn: 0, slow: 0, stun: 0, burnDps: 0 }; this.timers = []; this.atkN = 0;
     this.mixer = new THREE.AnimationMixer(this.model); this.actions = {};
     for (const c of gltf.animations) this.actions[c.name] = this.mixer.clipAction(c);
     for (const n of ['1H_Melee_Attack_Chop', 'Hit_A', 'Death_C_Skeletons', 'Spawn_Ground_Skeletons', 'Taunt']) { const a = this.actions[n]; if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
@@ -30,24 +44,70 @@ class Enemy {
     this.bar = new THREE.Group(); this.barBg = new THREE.Sprite(bg); this.barFg = new THREE.Sprite(fg);
     this.barBg.scale.set(1.4, 0.14, 1); this.barFg.scale.set(1.36, 0.1, 1); this.barFg.center.set(0, 0.5); this.barFg.position.x = -0.68;
     this.bar.add(this.barBg, this.barFg); this.bar.visible = false; this.bar.renderOrder = 10; game.scene.add(this.bar);
+    if (this.k.elite) {
+      this.barBg.scale.set(2.6, 0.2, 1); this.barFg.scale.set(2.54, 0.15, 1); this.barFg.position.x = -1.27; fg.color.set('#ffb020');
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+      x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.lineWidth = 7; x.strokeStyle = 'rgba(30,10,0,.9)'; x.strokeText('Capitán', 128, 42); x.fillStyle = '#ffd36a'; x.fillText('Capitán', 128, 42);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); tag.scale.set(2.4, 0.6, 1); tag.position.y = 0.45; this.bar.add(tag);
+      this.bar.visible = true;
+      // aura de élite
+      this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff9a20, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
+      this.aura.scale.setScalar(6); this.aura.position.y = 1.5; this.model.add(this.aura);
+    }
   }
+  later(t, fn) { this.timers.push({ t, fn }); }
+  applyStatus(kind, t, v) {
+    if (!t || t <= 0 || this.state === 'dead') return;
+    if (this.k.elite && kind === 'stun') t *= 0.5;
+    this.st[kind] = Math.max(this.st[kind], t);
+    if (kind === 'burn' && v) this.st.burnDps = Math.max(this.st.burnDps * (this.st.burn > 0 ? 1 : 0), v);
+    if (kind === 'stun') { this.lock = Math.max(this.lock || 0, t); this.cancelHeavy(); }
+  }
+  cancelHeavy() { if (this.tele) { this.tele.cancel = true; this.tele = null; this.heavyPending = false; } }
   play(n, once = false, fade = 0.2) {
     const a = this.actions[n]; if (!a || (this.cur === a && !once)) return;
     a.reset().fadeIn(fade).play(); if (this.cur && this.cur !== a) this.cur.fadeOut(fade); this.cur = a; if (once) this.oneShot = a;
   }
-  hit(dmg, from) {
+  hit(dmg, from, o = {}) {
     if (this.state === 'dead') return;
-    this.hp -= dmg; this.bar.visible = true; this.aggro = true;
-    const k = this.pos.clone().sub(from).setY(0).normalize(); this.knock = k.multiplyScalar(4);
+    dmg = Math.max(1, Math.round(dmg));
+    this.hp -= dmg; this.bar.visible = true; this.aggro = true; this.flash = 1;
+    this.game.fx?.number(this.pos.clone().setY(this.pos.y + (this.k.scale - 1) * 1.5), dmg, o.crit ? 'crit' : o.dot ? 'dot' : 'hit');
+    const k = this.pos.clone().sub(from).setY(0); if (k.lengthSq() < 0.01) k.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+    const kb = (o.knock ?? 4) * (this.k.elite ? 0.3 : 1); if (kb > 0) this.knock = k.normalize().multiplyScalar(kb);
+    if (o.lift && !this.k.elite) this.lift = Math.max(this.lift || 0, o.lift);
+    if (o.dot) { if (this.hp <= 0) this.die(); return; }
     this.game.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 10, { color: new THREE.Color('#fff2d0'), size: 0.35, spread: 0.6, vel: [0, 2, 0], velRand: 4, grav: 8, life: 0.5 });
-    if (this.hp <= 0) this.die(); else { this.play('Hit_A', true, 0.05); this.lock = 0.35; }
+    if (this.hp <= 0) this.die(); else if (!this.heavyPending || !this.k.elite) { this.play('Hit_A', true, 0.05); this.lock = Math.max(this.lock || 0, this.k.elite ? 0.15 : 0.35); if (!this.k.elite) this.cancelHeavy(); }
   }
   die() {
-    this.state = 'dead'; this.t = 0; this.play('Death_C_Skeletons', true, 0.05); this.bar.visible = false;
+    this.state = 'dead'; this.t = 0; this.play('Death_C_Skeletons', true, 0.05); this.bar.visible = false; this.cancelHeavy();
+    if (this.aura) this.aura.visible = false;
     this.game.onEnemyKilled(this);
   }
   update(dt, night) {
-    this.mixer.update(dt); this.t += dt; this.lock = Math.max(0, (this.lock || 0) - dt); this.atkCd -= dt;
+    this.mixer.update(dt * (this.st.slow > 0 ? 0.55 : 1) * (this.st.stun > 0 ? 0.15 : 1)); this.t += dt; this.lock = Math.max(0, (this.lock || 0) - dt); this.atkCd -= dt;
+    for (const tm of this.timers) { tm.t -= dt; if (tm.t <= 0) { tm.done = true; if (this.state !== 'dead') tm.fn(); } }
+    if (this.timers.length) this.timers = this.timers.filter(tm => !tm.done);
+    // destello blanco al recibir golpes
+    if (this.flash > 0 || this.flashOn) {
+      this.flash = Math.max(0, this.flash - dt * 6); this.flashOn = this.flash > 0;
+      for (const m of this.mats) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = this.flash * 0.9; }
+    }
+    // estados alterados
+    const P = this.game.particles, head = this.pos.clone().add(new THREE.Vector3(0, 2.3 * this.k.scale, 0));
+    for (const kk of ['burn', 'slow', 'stun']) if (this.st[kk] > 0) this.st[kk] = Math.max(0, this.st[kk] - dt);
+    if (this.state !== 'dead') {
+      if (this.st.burn > 0) {
+        this.burnAcc = (this.burnAcc || 0) + this.st.burnDps * dt;
+        if (Math.random() < dt * 14) P.emit(this.pos.clone().add(new THREE.Vector3(0, 0.6 + Math.random() * 1.4, 0)), { color: STATUS_COL.burn, size: 0.5, spread: 0.8, vel: [0, 2.5, 0], velRand: 0.6, life: 0.5 });
+        if (this.burnAcc >= 3) { const d = Math.floor(this.burnAcc); this.burnAcc -= d; this.hit(d, this.pos, { dot: true }); }
+      }
+      if (this.st.slow > 0 && Math.random() < dt * 6) P.emit(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), { color: STATUS_COL.slow, size: 0.4, spread: 1, vel: [0, 0.6, 0], velRand: 0.3, life: 0.6 });
+      if (this.st.stun > 0 && Math.random() < dt * 10) { const a = this.t * 6; P.emit(head.clone().add(new THREE.Vector3(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5)), { color: STATUS_COL.stun, size: 0.35, spread: 0.05, vel: [0, 0, 0], velRand: 0.2, life: 0.35 }); }
+    }
+    if (this.aura) this.aura.material.opacity = 0.35 + Math.sin(this.t * 3) * 0.12;
     if (this.state === 'dead') {
       if (this.t > 2.2) { this.model.position.y -= dt * 1.2; }
       if (this.t > 4) this.remove = true;
@@ -62,10 +122,39 @@ class Enemy {
       this.state = 'chase';
       const to = pl.pos.clone().sub(this.pos).setY(0);
       this.facing = Math.atan2(to.x, to.z);
-      if (d > this.k.range) move = to.normalize().multiplyScalar(this.k.chase * (night > 0.5 ? 1.25 : 1));
-      else if (this.atkCd <= 0 && this.lock <= 0) {
-        this.atkCd = 1.5; this.play('1H_Melee_Attack_Chop', true, 0.05); this.lock = 0.9;
-        setTimeout(() => { if (this.state !== 'dead' && this.pos.distanceTo(pl.pos) < this.k.range + 0.8) pl.hurt(this.k.dmg * (night > 0.5 ? 1.2 : 1), this.pos); }, 420);
+      const nightK = night > 0.5 ? 1.2 : 1, spd = this.k.chase * (night > 0.5 ? 1.25 : 1);
+      if (this.k.ranged) {
+        // mago: mantiene la distancia, se mueve de lado y lanza orbes
+        const dir = to.clone().normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.sin(this.t * 0.7 + this.home.x) > 0 ? 1 : -1);
+        if (d > 15) move = dir.multiplyScalar(spd);
+        else if (d < 8) move = dir.multiplyScalar(-spd * 0.9);
+        else move = side.multiplyScalar(1.6);
+        if (d < 18 && this.atkCd <= 0 && this.lock <= 0 && this.st.stun <= 0) {
+          this.atkCd = 2.6 + Math.random() * 0.8; this.play('Unarmed_Melee_Attack_Punch_A', true, 0.05); this.lock = 0.7;
+          this.game.particles.burst(head, 14, { color: new THREE.Color('#c06aff'), size: 0.45, spread: 0.3, vel: [0, 1, 0], velRand: 2, life: 0.5 });
+          this.later(0.35, () => this.game.combat.enemyShot(this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)).addScaledVector(dir.clone().normalize(), 0.6), this.k.dmg * nightK));
+        }
+      } else if (d > this.k.range && !this.heavyPending) move = to.normalize().multiplyScalar(spd);
+      else if (this.atkCd <= 0 && this.lock <= 0 && this.st.stun <= 0) {
+        this.atkN++;
+        if (this.k.heavy && (Math.random() < this.k.heavy || this.atkN % 3 === 0)) {
+          // golpe fuerte: aviso rojo en el suelo y luego el impacto
+          const wind = this.k.elite ? 1.0 : 0.85, R = this.k.slam, c = this.pos.clone().addScaledVector(to.clone().normalize(), R * 0.45);
+          this.atkCd = 2.4; this.heavyPending = true; this.lock = wind + 0.5;
+          this.tele = this.game.fx.telegraph(c, R, wind);
+          this.play('Taunt', true, 0.1);
+          this.later(wind - 0.35, () => { if (this.heavyPending) this.play('1H_Melee_Attack_Chop', true, 0.05); });
+          this.later(wind, () => {
+            if (!this.heavyPending) return; this.heavyPending = false; this.tele = null;
+            const fx = this.game.fx; fx.wave(c, R + 0.6, 0xff7a4a, 0.4); fx.shake(this.k.elite ? 0.8 : 0.5);
+            this.game.particles.burst(c.clone().setY(c.y + 0.3), 40, { color: new THREE.Color('#c8a070'), size: 0.7, spread: 1.4, vel: [0, 3, 0], velRand: 6, grav: 8, life: 0.7 });
+            this.game.audio.boom();
+            if (Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < R && pl.pos.y - c.y < 1.6) pl.hurt(this.k.dmg * 1.8 * nightK, c);
+          });
+        } else {
+          this.atkCd = 1.5; this.play('1H_Melee_Attack_Chop', true, 0.05); this.lock = 0.9;
+          this.later(0.42, () => { if (this.pos.distanceTo(pl.pos) < this.k.range + 0.8) pl.hurt(this.k.dmg * nightK, this.pos); });
+        }
       }
     } else if (this.state !== 'spawn') {
       this.state = 'idle'; this.wanderT -= dt;
@@ -73,7 +162,8 @@ class Enemy {
       const to = this.wanderTarget.clone().sub(this.pos).setY(0);
       if (to.length() > 1) { move = to.normalize().multiplyScalar(1.4); this.facing = Math.atan2(move.x, move.z); }
     }
-    if (this.lock > 0) move.multiplyScalar(0.1);
+    if (this.lock > 0 || this.st.stun > 0) move.multiplyScalar(this.st.stun > 0 ? 0 : 0.1);
+    if (this.st.slow > 0) move.multiplyScalar(0.45);
     if (this.knock) { move.add(this.knock); this.knock.multiplyScalar(1 - dt * 7); if (this.knock.lengthSq() < 0.05) this.knock = null; }
     this.vel.lerp(move, Math.min(1, dt * 8));
     const nx = this.pos.clone().addScaledVector(this.vel, dt);
@@ -81,17 +171,23 @@ class Enemy {
     this.game.world.collide(this.pos, 0.5);
     // separación entre enemigos
     for (const o of this.game.enemies.list) if (o !== this && o.state !== 'dead') { const dd = this.pos.distanceTo(o.pos); if (dd < 1.2 && dd > 0.01) this.pos.addScaledVector(this.pos.clone().sub(o.pos).setY(0).normalize(), (1.2 - dd) * 0.5); }
-    this.pos.y = height(this.pos.x, this.pos.z);
+    const gy = height(this.pos.x, this.pos.z);
+    if (this.lift > 0 || this.airY > 0) {
+      if (this.lift > 0) { this.vyAir = this.lift; this.lift = 0; }
+      this.airY = (this.airY || 0) + this.vyAir * dt; this.vyAir -= 26 * dt;
+      if (this.airY <= 0) { this.airY = 0; this.vyAir = 0; }
+    }
+    this.pos.y = gy + (this.airY || 0);
     if (!this.oneShot) {
       const sp = this.vel.length();
-      this.play(sp > 3 ? 'Running_C' : sp > 0.4 ? 'Walking_D_Skeletons' : (this.state === 'chase' ? 'Idle_Combat' : 'Idle'));
+      if (this.st.stun > 0) this.play('Idle_Combat'); else this.play(sp > 3 ? 'Running_C' : sp > 0.4 ? 'Walking_D_Skeletons' : (this.state === 'chase' ? 'Idle_Combat' : 'Idle'));
     }
     this.model.position.copy(this.pos);
     const cur = this.model.rotation.y; let dr = this.facing - cur; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.model.rotation.y = cur + dr * Math.min(1, dt * 10);
     this.bar.position.copy(this.pos).add(new THREE.Vector3(0, 2.9 * this.k.scale, 0));
-    this.barFg.scale.x = 1.36 * Math.max(0, this.hp / this.maxHp);
+    this.barFg.scale.x = (this.k.elite ? 2.54 : 1.36) * Math.max(0, this.hp / this.maxHp);
   }
-  dispose() { this.game.scene.remove(this.model); this.game.scene.remove(this.bar); }
+  dispose() { this.cancelHeavy(); this.game.scene.remove(this.model); this.game.scene.remove(this.bar); }
 }
 
 export class Enemies {
@@ -104,7 +200,7 @@ export class Enemies {
   spawn(kind, pos) { const e = new Enemy(this.game, kind, this.gltfs[KINDS[kind].model], pos); this.list.push(e); return e; }
   update(dt, night) {
     const g = this.game, pl = g.player;
-    this.spawnT -= dt;
+    this.spawnT -= dt; this.capT = Math.max(0, (this.capT || 0) - dt);
     const alive = this.list.filter(e => e.state !== 'dead').length;
     const max = Math.round(night > 0.5 ? 11 : 5);
     if (this.spawnT <= 0 && !g.cinematic) {
@@ -114,14 +210,20 @@ export class Enemies {
           const a = Math.random() * 6.28, r = 26 + Math.random() * 22;
           const p = pl.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
           if (height(p.x, p.z) < 1.5 || g.inSafeZone(p, 34)) continue;
-          const kind = (night > 0.5 && Math.random() < 0.2) || (zoneAt(p.x, p.z) === 'fuego' && Math.random() < 0.3) ? 'warrior' : 'minion';
-          this.spawn(kind, p);
+          const rr = Math.random();
+          let kind = (night > 0.5 && rr < 0.2) || (zoneAt(p.x, p.z) === 'fuego' && rr < 0.3) ? 'warrior' : rr > (night > 0.5 ? 0.72 : 0.8) ? 'mage' : 'minion';
+          const hasCap = this.list.some(e => e.kind === 'captain' && e.state !== 'dead');
+          if (night > 0.5 && !hasCap && (this.capT || 0) <= 0 && Math.random() < 0.14) { kind = 'captain'; this.capT = 90; g.ui.toast('<b>¡Un Capitán esqueleto</b> ronda en la noche!', true); g.audio.alarm?.(); }
+          const e = this.spawn(kind, p);
+          // los mobs vienen en pequeños grupos de noche
+          if (night > 0.5 && kind === 'minion' && Math.random() < 0.4) this.spawn('minion', p.clone().add(new THREE.Vector3(2, 0, 1.5)));
+          void e;
           break;
         }
       }
     }
     for (const e of this.list) {
-      if (e.pos.distanceTo(pl.pos) > 110 && e.state !== 'dead') e.remove = true;
+      if (e.pos.distanceTo(pl.pos) > (e.kind === 'captain' ? 160 : 110) && e.state !== 'dead') e.remove = true;
       e.update(dt, night);
     }
     this.list = this.list.filter(e => { if (e.remove) { e.dispose(); return false; } return true; });
@@ -137,34 +239,64 @@ export class Combat {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     s.scale.setScalar(size); this.game.scene.add(s); return s;
   }
-  playerShot(from, dir, target) {
-    const c = new THREE.Color('#7ff0ff');
-    this.shots.push({ obj: this.makeOrb(c, 1.4), pos: from.clone(), vel: dir.clone().multiplyScalar(30), life: 1.2, dmg: 14 + this.game.dangerLevel * 2, color: c, target, homing: 6, owner: 'player' });
+  // charge: 0 = disparo normal, 1 = cargado al máximo (más daño, atraviesa y explota)
+  playerShot(from, dir, target, charge = 0) {
+    const c = new THREE.Color(charge > 0.95 ? '#ffe27a' : '#7ff0ff');
+    const base = 14 + this.game.dangerLevel * 2 + (this.game.player.level || 0);
+    this.shots.push({ obj: this.makeOrb(c, 1.4 + charge * 2.2), pos: from.clone(), vel: dir.clone().multiplyScalar(30 + charge * 14), life: 1.2, dmg: base * (1 + charge * 2.6), color: c, target, homing: charge > 0.95 ? 2 : 6, owner: 'player', charge, pierce: charge > 0.95 ? 3 : 0, hitSet: new Set(), size: 0.35 + charge * 0.4 });
   }
   spiritShot(sp, foe) {
     const c = new THREE.Color(sp.type.glow);
     const from = sp.pos.clone().add(new THREE.Vector3(0, 1 * sp.model.userData.scale, 0));
     const dir = foe.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(from).normalize();
-    this.shots.push({ obj: this.makeOrb(c, 1.1), pos: from, vel: dir.multiplyScalar(20), life: 1.5, dmg: sp.power, color: c, target: foe, homing: 10, owner: sp, type: sp.sp.type });
+    this.shots.push({ obj: this.makeOrb(c, 1.1), pos: from, vel: dir.multiplyScalar(20), life: 1.5, dmg: sp.power, color: c, target: foe, homing: 10, owner: sp, type: sp.sp.type, hitSet: new Set(), size: 0.35 });
     this.game.audio.zap(sp.sp.type);
   }
+  enemyShot(from, dmg) {
+    const g = this.game, c = new THREE.Color('#c06aff');
+    const to = g.player.pos.clone().add(new THREE.Vector3(0, 1.1, 0));
+    const dir = to.sub(from).normalize();
+    this.shots.push({ obj: this.makeOrb(c, 1.6), pos: from.clone(), vel: dir.multiplyScalar(13), life: 2.6, dmg, color: c, target: null, homing: 0, owner: 'enemy', hitSet: new Set(), size: 0.45, seek: 1.2 });
+    g.audio.enemyCast?.();
+  }
   update(dt) {
-    const g = this.game;
+    const g = this.game, pl = g.player;
     for (const s of this.shots) {
       s.life -= dt;
-      if (s.target && s.target.state !== 'dead') {
+      if (s.owner === 'enemy') {
+        // persigue un poco al jugador
+        const want = pl.pos.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(s.pos).normalize().multiplyScalar(s.vel.length());
+        s.vel.lerp(want, Math.min(1, dt * s.seek));
+        s.pos.addScaledVector(s.vel, dt); s.obj.position.copy(s.pos);
+        s.obj.material.rotation += dt * 6;
+        g.particles.emit(s.pos, { color: s.color, size: 0.45, spread: 0.2, vel: [0, 0, 0], velRand: 0.8, life: 0.4 });
+        if (!pl.dead && pl.pos.clone().add(new THREE.Vector3(0, 1.1, 0)).distanceTo(s.pos) < 1.0) {
+          pl.hurt(s.dmg, s.pos); s.life = 0;
+          g.particles.burst(s.pos, 20, { color: s.color, size: 0.5, spread: 0.3, vel: [0, 1, 0], velRand: 5, life: 0.5 });
+        }
+        if (s.pos.y < height(s.pos.x, s.pos.z)) s.life = 0;
+        continue;
+      }
+      if (s.target && s.target.state !== 'dead' && !s.hitSet.has(s.target)) {
         const want = s.target.pos.clone().add(new THREE.Vector3(0, 1.3, 0)).sub(s.pos).normalize().multiplyScalar(s.vel.length());
         s.vel.lerp(want, Math.min(1, dt * s.homing));
       }
       s.pos.addScaledVector(s.vel, dt); s.obj.position.copy(s.pos);
-      g.particles.emit(s.pos, { color: s.color, size: 0.35, spread: 0.15, vel: [0, 0, 0], velRand: 0.6, life: 0.35 });
+      g.particles.emit(s.pos, { color: s.color, size: s.size, spread: 0.15 + (s.charge || 0) * 0.3, vel: [0, 0, 0], velRand: 0.6, life: 0.35 });
       for (const e of g.enemies.list) {
-        if (e.state === 'dead') continue;
-        if (e.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).distanceTo(s.pos) < 1.3) {
-          e.hit(s.dmg, s.pos); s.life = 0;
-          g.particles.burst(s.pos, 18, { color: s.color, size: 0.5, spread: 0.3, vel: [0, 1, 0], velRand: 6, life: 0.5 });
+        if (e.state === 'dead' || s.hitSet.has(e)) continue;
+        if (e.pos.clone().add(new THREE.Vector3(0, 1.2 * e.k.scale, 0)).distanceTo(s.pos) < 1.3 * Math.max(1, e.k.scale * 0.85) + (s.charge || 0) * 0.5) {
+          s.hitSet.add(e);
+          e.hit(s.dmg, s.pos, { crit: s.charge > 0.95, knock: s.charge > 0.5 ? 9 : 4 });
+          g.particles.burst(s.pos, 18 + (s.charge || 0) * 30, { color: s.color, size: 0.5 + (s.charge || 0) * 0.4, spread: 0.3, vel: [0, 1, 0], velRand: 6 + (s.charge || 0) * 4, life: 0.5 });
           if (s.owner && s.owner.friend !== undefined) s.owner.friend += 0.4 * g.player.hero.friendBonus;
+          if (s.charge > 0.95) {
+            // explosión del disparo cargado
+            for (const o of g.enemies.list) if (o !== e && o.state !== 'dead' && o.pos.distanceTo(e.pos) < 3.5) o.hit(s.dmg * 0.5, s.pos, { knock: 7 });
+            g.fx.wave(e.pos, 3.8, 0xffe27a, 0.35); g.fx.shake(0.35);
+          }
           g.audio.impact();
+          if (s.pierce > 0) { s.pierce--; s.target = null; } else s.life = 0;
           break;
         }
       }

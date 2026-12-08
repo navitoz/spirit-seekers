@@ -78,9 +78,11 @@ export class Player {
   oneshot(name, lockTime = 0.4) { this.play(name, 0.08, true); this.lock = lockTime; }
 
   hurt(dmg, from) {
-    if (this.inv > 0 || this.dead || this.dodgeT > 0) return;
+    if (this.dodgeT > 0 && !this.dead) { this.game.onPerfectDodge?.(); return; }
+    if (this.inv > 0 || this.dead) return;
+    dmg = Math.round(dmg);
     this.hp -= dmg; this.inv = 0.6; this.regenT = 6;
-    this.game.ui.flashDamage();
+    this.game.ui.flashDamage(); this.game.fx?.shake(0.35); this.game.fx?.number(this.pos, dmg, 'hurt');
     this.game.audio.hit();
     if (from) { const k = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(5); this.knock = k; }
     if (this.hp <= 0) { this.hp = 0; this.dead = true; this.oneshot('Death_A', 99); this.game.onPlayerDeath(); }

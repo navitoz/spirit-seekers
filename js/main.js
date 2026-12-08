@@ -12,6 +12,7 @@ import { Particles } from './particles.js';
 import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW } from './spirits.js';
 import { Player, HEROES } from './player.js';
 import { Enemies, Combat } from './enemies.js';
+import { FX, Powers, COMBOS } from './powers.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
 
@@ -109,6 +110,7 @@ class Game {
     this.world.time = this.save.time || 0.3;
     this.particles = new Particles(this.scene);
     this.combat = new Combat(this);
+    this.fx = new FX(this); this.powers = new Powers(this); this.timeScale = 1;
     this.enemies = new Enemies(this, this.gltf);
     $('loadbar').style.width = '92%'; $('loadtxt').textContent = 'Despertando a los espíritus…';
     await new Promise(r => setTimeout(r, 30));
@@ -452,18 +454,45 @@ class Game {
   }
 
   // ---------------- Combate ----------------
-  shoot() {
+  aimAt() {
     const pl = this.player;
-    if (this.shootCd > 0 || pl.dead || this.cinematic || this.input.capture) return;
-    this.shootCd = 0.42;
     const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
     let target = null, best = 0.6;
     for (const e of this.enemies.list) {
       if (e.state === 'dead' || e.state === 'spawn') continue;
-      const to = e.pos.clone().sub(pl.pos); const d = to.length(); if (d > 24) continue;
+      const to = e.pos.clone().sub(pl.pos); const d = to.length(); if (d > 30) continue;
       const dot = to.setY(0).normalize().dot(fwd); if (dot > best) { best = dot; target = e; }
     }
-    const dir = target ? target.pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(pl.tip()).normalize() : fwd.clone().add(new THREE.Vector3(0, 0.02, 0)).normalize();
+    const dir = target ? target.pos.clone().add(new THREE.Vector3(0, 1.2 * target.k.scale, 0)).sub(pl.tip()).normalize() : fwd.clone().add(new THREE.Vector3(0, 0.02, 0)).normalize();
+    return { target, dir };
+  }
+  chargedShot(k) {
+    const pl = this.player;
+    if (pl.dead || this.cinematic || this.input.capture) return;
+    const { target, dir } = this.aimAt();
+    pl.aimFacing = Math.atan2(dir.x, dir.z); pl.facing = pl.aimFacing;
+    pl.oneshot('Spellcast_Shoot', 0.35);
+    this.combat.playerShot(pl.tip(), dir, target, Math.min(1, k));
+    this.audio.chargeShot(); this.fx.shake(0.15 + k * 0.25); this.shootCd = 0.3;
+    this.particles.burst(pl.tip(), 20 + k * 30, { color: new THREE.Color(k > 0.95 ? '#ffe27a' : '#7ff0ff'), size: 0.5, spread: 0.2, vel: [0, 1, 0], velRand: 5, life: 0.4 });
+  }
+  onPerfectDodge() {
+    if ((this.perfectCd || 0) > 0) return;
+    this.perfectCd = 1.5; this.slowMo = 0.5;
+    this.fx.number(this.player.pos, 0, 'dodge');
+    this.particles.burst(this.player.pos.clone().add(new THREE.Vector3(0, 1, 0)), 30, { color: new THREE.Color('#bff4ff'), size: 0.5, spread: 0.6, vel: [0, 1, 0], velRand: 5, life: 0.6 });
+    this.audio.whoosh();
+  }
+  showComboTitle(name, colors) {
+    const el = $('combo'); if (!el) return;
+    el.innerHTML = `<small>COMBO</small>${esc(name)}`; el.style.setProperty('--c1', colors[0]); el.style.setProperty('--c2', colors[1]);
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+  shoot(quiet) {
+    const pl = this.player;
+    if (this.shootCd > 0 || pl.dead || this.cinematic || this.input.capture) return;
+    this.shootCd = 0.42;
+    const { target, dir } = this.aimAt();
     pl.aimFacing = Math.atan2(dir.x, dir.z); pl.facing = pl.aimFacing;
     pl.oneshot('Spellcast_Shoot', 0.35);
     setTimeout(() => { this.combat.playerShot(pl.tip(), dir, target); this.audio.shoot(); }, 120);
@@ -483,6 +512,11 @@ class Game {
         this.ui.toast(`<b>${esc(s.name)}</b> subió a nivel <b>${s.level}</b>`);
         this.ui.renderParty();
       }
+    }
+    if (e.kind === 'captain') {
+      this.slowMo = 0.8; this.fx.shake(0.7);
+      this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), 80, { color: new THREE.Color('#ffd36a'), size: 0.7, spread: 1, vel: [0, 5, 0], velRand: 6, grav: 4, life: 1.4 });
+      this.ui.toast(`<b>¡Derrotaste al Capitán!</b> +${n} ◆`, true); this.audio.chest();
     }
     this.kills = (this.kills || 0) + 1;
     if (this.kills % 25 === 0) { this.dangerLevel++; this.ui.toast('Los esqueletos se vuelven más fuertes…'); }
@@ -515,6 +549,8 @@ class Game {
       if (down && (k === 'KeyQ' || k === 'ControlLeft')) I.dodge = true;
       if (k === 'KeyE') I.capture = down;
       if (down && k === 'KeyF') this.tryInteract();
+      if (down && !e.repeat && /^(Digit|Numpad)[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1);
+      if (down && !e.repeat && k === 'KeyR') this.powers.combo();
       if (down && k === 'KeyH') $('hint').classList.toggle('hidden');
       if (down && (k === 'KeyP' || k === 'Escape')) this.togglePause();
     };
@@ -530,12 +566,13 @@ class Game {
         drag = { x: e.clientX, y: e.clientY, moved: 0, btn: e.button };
         return;
       }
-      if (e.button === 0) this.shoot();
+      if (e.button === 0) { this.shoot(true); I.hold = true; I.holdT = 0; }
       if (e.button === 2) I.capture = true;
     });
     addEventListener('mouseup', (e) => {
       if (drag && drag.moved < 6 && drag.btn === 0 && this.playing && document.pointerLockElement !== this.canvas) this.shoot();
       drag = null;
+      if (e.button === 0 && I.hold) { I.hold = false; if (this.charge > 0.12) this.chargedShot(this.charge); this.charge = 0; }
       if (e.button === 2) I.capture = I.keys.has('KeyE');
     });
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -574,7 +611,9 @@ class Game {
 
   // ---------------- Bucle ----------------
   frame() {
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    let dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.slowMo > 0) { this.slowMo -= dt; dt *= 0.35; }
+    this.perfectCd = Math.max(0, (this.perfectCd || 0) - dt);
     const W = this.world;
     if (this.paused) { this.render(); return; }
     W.update(dt, this.player ? this.player.pos : PLACES.camp);
@@ -596,6 +635,20 @@ class Game {
     this.readMove();
     if (this.uiOpen) { this.input.f = this.input.r = 0; }
     this.shootCd = Math.max(0, (this.shootCd || 0) - dt);
+    // disparo cargado: mantener el clic izquierdo
+    const I = this.input;
+    if (I.hold && !this.player.dead && !this.cinematic) {
+      I.holdT += dt; const k = Math.max(0, Math.min(1, (I.holdT - 0.28) / 1.1)); this.charge = k;
+      if (k > 0) {
+        const tip = this.player.tip();
+        const a = I.holdT * 9, r = 0.9 - k * 0.6;
+        this.particles.emit(tip.clone().add(new THREE.Vector3(Math.cos(a) * r, Math.sin(a * 1.3) * r, Math.sin(a) * r)), { color: new THREE.Color(k > 0.95 ? '#ffe27a' : '#7ff0ff'), size: 0.25 + k * 0.35, spread: 0.05, vel: [0, 0, 0], velRand: 0.3, life: 0.25 });
+        this.chargeSnd = (this.chargeSnd || 0) - dt; if (this.chargeSnd <= 0) { this.chargeSnd = 0.12; if (k < 1) this.audio.charge(k); }
+        this.player.aimFacing = this.player.facing;
+      }
+    } else this.charge = 0;
+    this.ui.setCharge(this.charge || 0);
+    this.powers.update(dt);
     this.player.update(dt, this.input);
     if (this.input.mdx || this.input.mdy) this.lockUsed = (this.lockUsed || 0) + dt;
     this.input.mdx = this.input.mdy = this.input.wheel = 0; this.input.jump = this.input.dodge = false;
@@ -628,7 +681,8 @@ class Game {
     const zname = this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
     if (zname !== this.lastZone) { this.lastZone = zname; $('zone').textContent = zname; }
 
-    if (this.cinematic) this.updateCinematic(dt); else this.player.updateCamera(this.camera, dt);
+    this.fx.update(dt, this.camera);
+    if (this.cinematic) this.updateCinematic(dt); else { this.player.updateCamera(this.camera, dt); this.fx.applyShake(this.camera); }
     this.updateLockHint();
 
     this.hudT = (this.hudT || 0) - dt;
@@ -662,6 +716,6 @@ try { game = new Game(); } catch (err) {
   $('loadtxt').textContent = 'Tu navegador no pudo iniciar los gráficos 3D (WebGL). Prueba en Chrome o Edge actualizados y con la aceleración por hardware activada.';
 }
 if (game) {
-  window.__game = game; game.Spirit = Spirit; game.height = height;
+  window.__game = game; game.Spirit = Spirit; game.height = height; game.__COMBOS = COMBOS;
   game.load().catch(err => { console.error(err); $('loadtxt').textContent = 'No se pudo cargar el juego: ' + err.message; });
 }

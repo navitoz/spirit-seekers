@@ -320,6 +320,7 @@ export class Spirit {
     b.position.y = bob;
     const breathe = act === 'sleep' ? Math.sin(this.t * 1.5) * 0.05 : Math.sin(this.t * 3) * 0.025;
     b.scale.set(1 + breathe, (act === 'sleep' ? 0.86 : 1) - breathe, 1);
+    if (this.castT > 0) { this.castT -= dt; const k = Math.sin(Math.max(0, 1 - this.castT / 0.6) * Math.PI); b.position.y += k * 0.9; b.scale.multiplyScalar(1 + k * 0.3); }
     b.rotation.z = act === 'hang' ? Math.sin(this.t * 1.6) * 0.12 : act === 'sleep' ? 0.25 : 0;
     b.rotation.x = act === 'sniff' && this.sniffing ? 0.35 + Math.sin(this.t * 8) * 0.05 : 0;
     const flapSpeed = this.sp.form === 'bird' ? (act === 'fly' || act === 'hover' ? 18 : 10) : 4;

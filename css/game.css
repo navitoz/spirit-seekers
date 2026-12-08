@@ -105,3 +105,38 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cine p{font-size:20px;margin:6px 0 0;text-shadow:0 2px 6px #000}
 .cine .skip{position:fixed;right:24px;bottom:3vh;font-size:13px;opacity:.6}
 @media(max-width:700px){.hint{display:none}.slot{width:110px}.hp{width:180px}}
+
+/* ---- Parte 2: combate ---- */
+.slot{position:relative}
+.slot .key{position:absolute;left:-6px;top:-8px;width:20px;height:20px;border-radius:7px;background:#0d1330;border:1px solid var(--gold);color:var(--gold);font-size:12px;font-weight:700;display:grid;place-items:center;z-index:2}
+.slot .dot{position:relative;overflow:hidden}
+.slot .cd{position:absolute;inset:0;border-radius:50%}
+.slot .cdt{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:15px;text-shadow:0 1px 3px #000}
+.slot.ready .dot{box-shadow:0 0 14px rgba(127,240,255,.55)}
+.slot small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.combochip{position:absolute;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font-size:13px;white-space:nowrap;opacity:.6;transition:opacity .3s}
+.combochip .key{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#0d1330;border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:12px;margin-right:4px}
+.combochip b{background:linear-gradient(90deg,var(--c1),var(--c2));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700}
+.combochip small{opacity:.7;margin-left:6px}
+.combochip em{font-style:normal;margin-left:8px;opacity:.8}
+.combochip.ready{opacity:1;border-color:var(--c1);box-shadow:0 0 18px color-mix(in srgb,var(--c1) 45%,transparent);animation:chipPulse 1.6s ease-in-out infinite}
+@keyframes chipPulse{50%{box-shadow:0 0 28px color-mix(in srgb,var(--c2) 60%,transparent)}}
+.lockhint{bottom:130px}
+.nums{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.num{position:absolute;left:0;top:0;opacity:0;font-weight:700;font-size:20px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.4);white-space:nowrap;will-change:transform}
+.num.crit{color:#ffe27a;font-size:28px}
+.num.dot{color:#ffab6a;font-size:16px}
+.num.heal{color:#7dffb0;font-size:24px}
+.num.hurt{color:#ff6a6a;font-size:22px}
+.num.dodge{color:#bff4ff;font-size:24px;letter-spacing:.5px}
+.charge{position:absolute;left:50%;top:46%;width:64px;height:64px;margin:-32px;pointer-events:none}
+.charge svg{width:100%;height:100%;transform:rotate(-90deg)}
+.charge circle{fill:none;stroke-width:4}
+.charge .bg{stroke:rgba(255,255,255,.15)}
+.charge .fg{stroke:var(--mint);stroke-dasharray:176;stroke-linecap:round;filter:drop-shadow(0 0 4px var(--mint))}
+.charge.full .fg{stroke:var(--gold);filter:drop-shadow(0 0 8px var(--gold))}
+.combo{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%);font-size:46px;font-weight:700;text-align:center;opacity:0;pointer-events:none;white-space:nowrap;
+  background:linear-gradient(90deg,var(--c1,#fff),var(--c2,#fff));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.7)) drop-shadow(0 0 3px rgba(0,0,0,.8)) drop-shadow(0 0 18px rgba(255,255,255,.25))}
+.combo small{display:block;font-size:15px;letter-spacing:6px;color:#fff;-webkit-text-fill-color:#fff;opacity:.85}
+.combo.show{animation:comboIn 2.2s ease-out forwards}
+@keyframes comboIn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
