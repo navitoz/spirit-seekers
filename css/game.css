@@ -384,3 +384,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 #lbfade{position:fixed;inset:0;z-index:40;background:#0b1028;pointer-events:none;opacity:0}
 #lbfade.go{animation:lbBlack .9s ease-out}
 @keyframes lbBlack{0%{opacity:1}100%{opacity:0}}
+
+/* aviso para móviles */
+#mobile{z-index:60;background:radial-gradient(ellipse at 50% 40%,#23306a,#0b1028 70%);padding:20px}
+.lbbox.mob{text-align:center}
+.lbbox.mob .logo{font-size:34px;margin-bottom:12px}
+.lbbox.mob p{font-size:17px}
+.lbbox.mob .btn{width:100%;font-size:15px;min-height:42px;opacity:.8}

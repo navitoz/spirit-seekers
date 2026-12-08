@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spirit Seekers</title>
+<meta name="description" content="Explora una isla mágica, captura espíritus elementales, purifica tótems corruptos y derrota al Rey Hongo. Juego 3D gratis en el navegador.">
+<meta property="og:title" content="Spirit Seekers · Juego 3D gratis en el navegador">
+<meta property="og:description" content="Explora una isla mágica, captura espíritus y salva el Valle Verde. ¡Juega gratis en tu PC!">
+<meta property="og:image" content="https://navitoz.github.io/spirit-seekers/marketing/portada.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="Juego 3D de exploración en tercera persona donde recorres una isla mágica, capturas espíritus de fantasía con un extractor y peleas contra monstruos variados. Tiene ciclo de día y noche, auras brillantes, cofres secretos y una enciclopedia de espíritus. Estilo indie colorido, parecido a un juego de criaturas coleccionables.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -11,6 +17,23 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+
+<div id="mobile" class="screen hidden">
+  <div class="lbbox mob">
+    <div class="logo">Spirit <b>Seekers</b></div>
+    <p>💻 Por ahora este juego se juega en <b>ordenador</b> con teclado y ratón.</p>
+    <p>¡Guarda el enlace y ábrelo en tu PC o portátil! Los controles táctiles llegan pronto 📱✨</p>
+    <button id="mobGo" class="btn">Probar igualmente</button>
+  </div>
+</div>
+
+<script>
+  // móvil o tablet sin ratón: aviso amable (se puede seguir igualmente)
+  if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) {
+    document.getElementById('mobile').classList.remove('hidden');
+    document.getElementById('mobGo').onclick = () => document.getElementById('mobile').classList.add('hidden');
+  }
+</script>
 
 <div id="loading" class="screen">
   <div class="logo">Spirit <b>Seekers</b></div>
