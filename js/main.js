@@ -13,6 +13,7 @@ import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW, speciesStageN
 import { Player, HEROES } from './player.js';
 import { buildAnimeHero, prepareHeroClips, updateAnimeHero } from './heroes.js';
 import { Commands } from './commands.js';
+import { Shop } from './shop.js';
 import { Enemies, Combat, MONSTER_MODELS } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
@@ -69,7 +70,7 @@ class Game {
 
   // ---------------- Guardado ----------------
   loadSave() {
-    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false };
+    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} } };
     try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) return Object.assign(blank, s); } catch (e) { /* sin guardado */ }
     return blank;
   }
@@ -127,6 +128,7 @@ class Game {
     this.combat = new Combat(this);
     this.fx = new FX(this); this.powers = new Powers(this); this.timeScale = 1;
     this.commands = new Commands(this);
+    this.shop = new Shop(this);
     this.enemies = new Enemies(this, this.gltf);
     this.weather = new Weather(this);
     this.settingsPanel = new SettingsPanel(this);
@@ -179,7 +181,7 @@ class Game {
     $('btnNew').onclick = () => {
       this.audio.unlock();
       if (this.save.hero && !this.confirmNew) { this.confirmNew = true; $('btnNew').textContent = '¿Seguro? Se borra tu partida'; return; }
-      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false });
+      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false, inv: {}, gear: { amulet: 0, ext: {} }, shopIntro: false });
       this.showSelect();
     };
     // gente de prueba alrededor del campamento para la pantalla de título
@@ -231,6 +233,8 @@ class Game {
     this.party = this.save.party.map(mk);
     this.reserve = this.save.reserve.map(d => { const s = mk(d); s.state = 'reserve'; this.scene.remove(s.model); return s; });
     this.ui.renderParty();
+    this.shop.applyGear();
+    if (!isNew && !this.save.shopIntro) { this.save.shopIntro = true; setTimeout(() => this.ui.toast('🛒 <b>¡Novedad!</b> Tito abrió su tienda en el campamento: amuletos, comida y mejoras para el extractor.', true), 2500); }
     this.playing = true; this.mode = 'play';
     this.ui.show('hud');
     if (isNew || !this.save.intro) this.introCinematic();
@@ -353,7 +357,7 @@ class Game {
     let best = null, bs = Infinity;
     for (const s of this.wild) {
       if (s.state !== 'wild') continue;
-      const to = s.pos.clone().sub(this.player.pos); const d = to.length(); if (d > 16) continue;
+      const to = s.pos.clone().sub(this.player.pos); const d = to.length(); if (d > this.shop.capRange - 3) continue;
       to.y = 0; to.normalize();
       const ang = Math.acos(THREE.MathUtils.clamp(to.dot(fwd), -1, 1));
       if (ang > 0.75 && d > 3.5) continue;
@@ -366,7 +370,7 @@ class Game {
   updateCapture(dt) {
     const pl = this.player, inp = this.input;
     if (inp.capture && !this.cinematic && !pl.dead) {
-      if (!this.capture || this.capture.spirit.state !== 'wild' || this.capture.spirit.pos.distanceTo(pl.pos) > 19) {
+      if (!this.capture || this.capture.spirit.state !== 'wild' || this.capture.spirit.pos.distanceTo(pl.pos) > this.shop.capRange) {
         const t = this.pickCaptureTarget();
         this.capture = t ? { spirit: t, p: 0, tick: 0 } : null;
         if (t) { this.audio.beamStart(); this.discover(t); }
@@ -376,7 +380,7 @@ class Game {
     const c = this.capture;
     if (!c) { this.beam.visible = this.beamCore.visible = false; this.ui.setCapture(null); return; }
     const s = c.spirit, R = s.rarity;
-    const need = R.capture / pl.hero.captureBonus * (1 + (s.level - 1) * 0.04);
+    const need = R.capture / pl.hero.captureBonus / this.shop.capMul * (1 + (s.level - 1) * 0.04);
     c.p += dt / need;
     // los raros forcejean
     if (s.sp.rarity !== 'comun' && Math.random() < dt * 1.2) { c.p = Math.max(0, c.p - 0.12); this.particles.burst(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), 10, { color: new THREE.Color(s.type.glow), size: 0.4, spread: 0.4, vel: [0, 2, 0], velRand: 4, life: 0.4 }); }
@@ -633,7 +637,7 @@ class Game {
 
   onEnemyKilled(e) {
     const [a, b] = e.k.crystals; const n = a + Math.floor(Math.random() * (b - a + 1));
-    this.save.crystals += n;
+    this.save.crystals += n; this.shop.drop(e);
     this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 25, { color: new THREE.Color('#7ff0ff'), size: 0.45, spread: 0.6, vel: [0, 3, 0], velRand: 3, grav: 5, life: 1 });
     for (const s of this.party) { this.gainXp(s, e.k.xp); s.friend += 1 * this.player.hero.friendBonus; }
     if (e.k.elite) {
@@ -667,6 +671,7 @@ class Game {
       if (this.settingsPanel?.isOpen) { if (down && (e.code === 'Escape' || e.code === 'KeyP')) this.settingsPanel.open(false); return; }
       const k = e.code, B = this.settings.keys, is = (a) => B[a] === k;
       if (k === 'Tab') { e.preventDefault(); if (down && !this.cinematic) this.ui.toggleCodex(); return; }
+      if (this.uiOpen && down && this.shop?.isOpen && (is('bag') || is('interact'))) { this.shop.close(); return; }
       if (this.uiOpen && k !== 'Escape' && k !== 'KeyP') return;
       if (down) I.keys.add(k); else I.keys.delete(k);
       if (k === 'Space') e.preventDefault();
@@ -675,9 +680,11 @@ class Game {
       if (down && is('dodge')) I.dodge = true;
       if (is('capture')) I.capture = down;
       if (down && is('interact')) this.tryInteract();
-      if (down && !e.repeat) { for (let i = 1; i <= 3; i++) if (is('p' + i)) this.powers.use(i - 1); if (/^Numpad[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1); }
+      if (down && !e.repeat) { for (let i = 1; i <= 7; i++) if (is('p' + i)) this.powers.use(i - 1); if (/^Numpad[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1); }
       if (down && !e.repeat && is('combo')) this.powers.combo();
       if (down && !e.repeat && is('dance')) this.player?.dance();
+      if (down && !e.repeat && is('eat')) this.shop.quickEat();
+      if (down && !e.repeat && is('bag') && !this.cinematic) { I.keys.clear(); this.shop.open(true); return; }
       if (down && is('chat') && !this.cinematic) { e.preventDefault(); I.keys.clear(); this.commands.open(); return; }
       if (down && is('hint')) { this.settings.hint = $('hint').classList.contains('hidden'); $('hint').classList.toggle('hidden', !this.settings.hint); saveSettings(this.settings); }
       if (down && (k === 'KeyP' || k === 'Escape')) this.togglePause();
@@ -719,7 +726,7 @@ class Game {
   updateLockHint() { $('lockhint').classList.toggle('hidden', document.pointerLockElement === this.canvas || !!this.cinematic || this.uiOpen || this.lockUsed > 3); }
 
   togglePause(force) {
-    if (this.uiOpen && !this.paused) { this.ui.toggleCodex(false); return; }
+    if (this.uiOpen && !this.paused) { if (this.shop?.isOpen) this.shop.close(); else this.ui.toggleCodex(false); return; }
     this.paused = force ?? !this.paused;
     this.ui.show('pause', this.paused); this.uiOpen = this.paused;
     if (this.paused) document.exitPointerLock?.();
@@ -728,6 +735,7 @@ class Game {
   tryInteract() {
     const ch = this.nearChest;
     if (ch && !ch.opened && !this.cinematic) this.openChest(ch);
+    else if (this.shop.near && !this.cinematic) { this.input.keys.clear(); this.shop.open(); }
     else this.pet();
   }
 
@@ -769,7 +777,7 @@ class Game {
     // disparo cargado: mantener el clic izquierdo
     const I = this.input;
     if (I.hold && !this.player.dead && !this.cinematic) {
-      I.holdT += dt; const k = Math.max(0, Math.min(1, (I.holdT - 0.28) / 1.1)); this.charge = k;
+      I.holdT += dt; const k = Math.max(0, Math.min(1, (I.holdT - 0.28) / (1.1 * this.shop.chargeMul))); this.charge = k;
       if (k > 0) {
         const tip = this.player.tip();
         const a = I.holdT * 9, r = 0.9 - k * 0.6;
@@ -781,6 +789,7 @@ class Game {
     this.ui.setCharge(this.charge || 0);
     this.powers.update(dt);
     this.commands.update(dt);
+    this.shop.update(dt);
     this.updateGrowth(dt);
     this.player.update(dt, this.input);
     if (this.input.mdx || this.input.mdy) this.lockUsed = (this.lockUsed || 0) + dt;
@@ -807,7 +816,7 @@ class Game {
       if (d < 60 && Math.random() < dt * (W.night > 0.5 ? 10 : 4)) this.particles.emit(ch.group.position.clone().add(new THREE.Vector3(0, 1, 0)), { color: new THREE.Color('#ffd36a'), size: 0.35, spread: 1.2, vel: [0, 1, 0], life: 1.4 });
       if (d < 3.2) this.nearChest = ch;
     }
-    this.ui.prompt(this.nearChest && !this.cinematic ? 'Pulsa <b>F</b> para abrir el cofre' : (this.player.pos.distanceTo(PLACES.dungeon) < 14 ? '<b>Cueva Raíz</b> · Sellada. Se abrirá en la próxima parte del juego.' : null));
+    this.ui.prompt(this.nearChest && !this.cinematic ? 'Pulsa <b>F</b> para abrir el cofre' : this.shop.near && !this.cinematic && !this.uiOpen ? 'Pulsa <b>F</b> para hablar con <b>Tito</b> 🛒' : (this.player.pos.distanceTo(PLACES.dungeon) < 14 ? '<b>Cueva Raíz</b> · Sellada. Se abrirá en la próxima parte del juego.' : null));
 
     // zona
     const zn = zoneAt(this.player.pos.x, this.player.pos.z);

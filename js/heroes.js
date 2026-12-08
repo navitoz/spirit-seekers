@@ -321,9 +321,18 @@ export function buildAnimeHero(rig, id) {
   model.add(wand); wand.position.copy(wp); wand.quaternion.setFromUnitVectors(V(0, 1, 0), W('middle_01_l').sub(W('hand_l')).normalize().add(V(0, 0, 0.6)).normalize());
   hand.attach(wand);
 
+  // amuleto del vínculo: colgante en el pecho (aparece al comprarlo en la tienda)
+  const gemMat = toon('#7fe8ff', { emissive: new THREE.Color('#7fe8ff'), emissiveIntensity: 0.6 });
+  const amuZ = pelvis.z + 0.175, amuY = chestY - 0.03;
+  const cord = new THREE.TorusGeometry(0.085, 0.005, 6, 28, Math.PI); cord.rotateZ(Math.PI); cord.scale(1, 1.15, 1); cord.translate(0, neck.y - 0.005, pelvis.z + 0.1); cord.rotateX(0);
+  const frame = new THREE.TorusGeometry(0.042, 0.01, 8, 20); frame.translate(0, amuY, amuZ);
+  const gem = new THREE.OctahedronGeometry(0.04, 0); gem.scale(0.85, 1.25, 0.7); gem.translate(0, amuY, amuZ + 0.008);
+  const amulet = [add('spine_03', cord, M.belt, false), add('spine_03', frame, M.gold, false), add('spine_03', gem, gemMat, false)];
+  amulet.forEach(m => { m.visible = false; });
+
   model.traverse(o => { o.frustumCulled = false; });
   model.scale.setScalar(HERO_SCALE);
-  model.userData.hero = { face: faceT, sway, wand, crystalMat: M.crystal, blinkT: 2, happy: 0 };
+  model.userData.hero = { face: faceT, sway, wand, crystalMat: M.crystal, blinkT: 2, happy: 0, amulet, gemMat };
   return model;
 }
 
@@ -385,4 +394,13 @@ export function applyDance(model, fx, t) {
     bob = Math.abs(Math.sin(beat)) * 0.05;
   }
   out.yaw = yaw; out.bob = bob; out.side = side; return out;
+}
+
+// muestra el amuleto del vínculo según su nivel (0 = sin amuleto)
+const AMULET_COL = ['#7fe8ff', '#7fe8ff', '#c08cff', '#ffd36a'];
+export function setAmulet(model, tier) {
+  const H = model.userData.hero; if (!H?.amulet) return;
+  for (const m of H.amulet) m.visible = tier > 0;
+  const c = new THREE.Color(AMULET_COL[tier] || AMULET_COL[0]); H.gemMat.color.copy(c); H.gemMat.emissive.copy(c);
+  H.gemMat.emissiveIntensity = 0.5 + tier * 0.35;
 }

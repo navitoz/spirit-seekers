@@ -286,7 +286,7 @@ export class Combat {
   // charge: 0 = disparo normal, 1 = cargado al máximo (más daño, atraviesa y explota)
   playerShot(from, dir, target, charge = 0) {
     const c = new THREE.Color(charge > 0.95 ? '#ffe27a' : '#7ff0ff');
-    const base = 14 + this.game.dangerLevel * 2 + (this.game.player.level || 0);
+    const base = (14 + this.game.dangerLevel * 2 + (this.game.player.level || 0)) * (this.game.shop?.dmgMul || 1);
     this.shots.push({ obj: this.makeOrb(c, 1.4 + charge * 2.2), pos: from.clone(), vel: dir.clone().multiplyScalar(30 + charge * 14), life: 1.2, dmg: base * (1 + charge * 2.6), color: c, target, homing: charge > 0.95 ? 2 : 6, owner: 'player', charge, pierce: charge > 0.95 ? 3 : 0, hitSet: new Set(), size: 0.35 + charge * 0.4 });
   }
   spiritShot(sp, foe) {

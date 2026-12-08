@@ -74,7 +74,7 @@ export class UI {
         <span class="info"><b>${esc(s.name)}${s.shiny ? ' ✦' : ''}</b><small>Nv ${s.level} · ${P.icon} ${P.name}</small>
         <span class="xp"><i style="width:${s.level >= MAX_LEVEL ? 100 : Math.min(100, s.xp / xpNeed(s.level) * 100)}%"></i></span><span class="hearts">${'♥'.repeat(s.hearts)}<em>${'♥'.repeat(5 - s.hearts)}</em>${g.canEvolve(s) ? '<span class="evo">▲</span>' : ''}</span></span></div>`;
     }
-    el.innerHTML = h;
+    el.innerHTML = h; el.classList.toggle('many', g.maxParty > 4); el.classList.toggle('lots', g.maxParty > 5);
     this.updatePowers();
   }
   updatePowers() {

@@ -100,7 +100,7 @@ export class Player {
     this.mixer.update(dt);
     this.inv = Math.max(0, this.inv - dt); this.lock = Math.max(0, this.lock - dt); this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     this.regenT -= dt; if (this.regenT <= 0 && this.hp < this.maxHp && !this.dead) this.hp = Math.min(this.maxHp, this.hp + dt * 6);
-    this.crystalMat.emissiveIntensity = 1.5 + Math.sin(performance.now() / 200) * 0.4 + (input.capture ? 3 : 0);
+    this.crystalMat.emissiveIntensity = 1.5 + Math.sin(performance.now() / 200) * 0.4 + (input.capture ? 3 : 0) + (this.glowBonus || 0);
 
     // cámara
     const S = this.game.settings || {}, sens = S.sens || 1;
@@ -116,6 +116,7 @@ export class Player {
     const moving = mv.lengthSq() > 0.01; if (moving) mv.normalize();
     this.running = input.run && moving && !input.capture;
     let speed = moving ? (this.running ? H.run : H.walk) : 0;
+    speed *= this.game.shop?.speedMul || 1;
     if (this.swimming) speed *= this.running ? 0.62 : 0.6;
     if (input.capture) speed *= 0.35;
     if (this.lock > 0 && this.onGround && !this.dodgeT) speed *= 0.25;

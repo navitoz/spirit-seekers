@@ -19,12 +19,18 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - Enemigos con ataques a distancia, golpe fuerte con aviso en el suelo y jefes nocturnos.
 - Gráficos renovados: árboles suaves, caminos, agua con espuma, mariposas, humo, campamento con faroles y filtro de color.
 
-## Parte 3 (actual) — Crecimiento
+## Parte 3 — Crecimiento
 - **Evolución** en 3 etapas, cada una con nombre y apariencia nueva (adornos, halo y orbes de luz en la etapa final).
 - Requisitos: nivel, corazones de amistad y **esencias**. Capturar un espíritu que ya tienes lo convierte en esencia (los brillantes se quedan).
 - Niveles hasta el 30 con barra de experiencia.
 - **Amistad** de 5 corazones: sube peleando, usando poderes y **acariciándolos (F)**. Da poder extra y, desde ♥3, regalos de cristales.
 - Escena de evolución con destello y partículas.
+
+## Parte 4 (actual) — Equipo
+- **Tito el mercader** abrió su puesto en el campamento: acércate y pulsa **F** para hablar con él.
+- **Amuletos del Vínculo** I / II / III (60, 160 y 360 ◆): te siguen **4, 5 y 7 espíritus**. El colgante se ve en el pecho de tu héroe. Los poderes de los nuevos espíritus van en las teclas **4 5 6 7**.
+- **Comida**: Baya dulce (cura 30), Bollo de miel (cura 70), Pastel estelar (cura todo y regenera), Té de pétalos (más velocidad), Galleta de espíritu (+XP al equipo) y Caramelo de amistad (+cariño). **V** come lo que cure; **I** abre la mochila. Los monstruos a veces sueltan comida y los jefes siempre dejan un pastel.
+- **Mejoras del extractor**: Núcleo potente (+daño), Rayo amable (captura más rápida), Carga rápida y Lente lejana (más alcance de captura). El cristal brilla más con cada mejora.
 
 ## Gráficos y ambiente
 - Niebla que se acumula en los valles y toma el color del sol, rayos de sol entre los árboles.
@@ -46,7 +52,7 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Ajustes** (P → Ajustes): sensibilidad del ratón, invertir eje, campo de visión, cambiar teclas, calidad (Baja/Media/Alta/Ultra), volumen y más.
 
 ## Controles
-WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre / acariciar · Tab enciclopedia · B bailar · T chat de comandos · P pausa
+WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre / acariciar · Tab enciclopedia · 4–7 poderes extra · V comer · I mochila · F hablar con Tito · B bailar · T chat de comandos · P pausa
 
 ## Cómo jugarlo en tu PC
 Sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.server`) y abre `index.html`.

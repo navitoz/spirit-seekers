@@ -219,3 +219,39 @@ button{font:inherit;color:inherit;cursor:pointer}
 #sakuratitle .n span{color:#ff8fbf}
 #sakuratitle .s{font-size:15px;opacity:.85;margin-top:8px;font-style:italic}
 @keyframes saktitle{0%{opacity:0;transform:translateY(12px)}20%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+
+/* ---------- Parte 4: tienda de Tito y mochila ---------- */
+.shop{width:min(760px,94vw)}
+.shop header .crys{margin-left:auto;margin-right:8px;font-size:18px;color:#7ff0ff;opacity:1}
+.shop .tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.shop .tabs button{padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:inherit;font:inherit;cursor:pointer}
+.shop .tabs button.on{background:rgba(127,240,255,.16);border-color:#7ff0ff}
+.shopsay{min-height:22px;margin:4px 2px 12px;font-style:italic;opacity:.9}
+.shopsay .tito{font-style:normal;font-size:20px;margin-right:4px}
+.shopgrid{display:flex;flex-direction:column;gap:8px}
+.shopgrid .item{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.shopgrid .item.owned{border-color:rgba(125,255,176,.45);background:rgba(125,255,176,.07)}
+.shopgrid .ic{font-size:30px;width:44px;text-align:center;flex:none}
+.shopgrid .tx{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.shopgrid .tx em{font-style:normal;opacity:.7;font-weight:400;margin-left:4px}
+.shopgrid .tx small{opacity:.8}
+.shopgrid .buy{flex:none;padding:9px 14px;border-radius:12px;border:1px solid var(--gold);background:rgba(255,211,106,.14);color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.shopgrid .buy span{color:#7ff0ff;margin-left:4px}
+.shopgrid .buy:hover:not([disabled]){background:rgba(255,211,106,.3)}
+.shopgrid .buy[disabled]{opacity:.4;cursor:not-allowed}
+.shopgrid .buy.eat{border-color:#7dffb0;background:rgba(125,255,176,.14)}
+.shopgrid .own{color:#7dffb0;font-weight:600;white-space:nowrap}
+.shopgrid .lock{opacity:.55;white-space:nowrap;font-size:13px}
+.shopgrid .pips{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}
+.shopgrid .pips i{width:10px;height:10px;border-radius:3px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25)}
+.shopgrid .pips i.on{background:#7ff0ff;border-color:#7ff0ff;box-shadow:0 0 6px #7ff0ff}
+.shopgrid .note{opacity:.75;font-size:13px;margin:6px 2px 0}
+.shopgrid .gear{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:16px;border:1px dashed var(--line);margin-top:6px;font-size:14px}
+.foodchip{margin-top:6px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-size:13px}
+.foodchip .key{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:6px;border:1px solid var(--gold);color:var(--gold);font-size:11px;font-weight:700}
+.foodchip small{opacity:.65}
+.num.loot{color:#ffe9b0;font-size:22px}
+.party.many{gap:6px}
+.party.many .slot{width:128px;padding:6px 8px}
+.party.lots .slot{width:104px}
+.party.lots .slot .info small{display:none}

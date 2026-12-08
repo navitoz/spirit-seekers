@@ -4,9 +4,10 @@ const KEY = 'spiritseekers.settings.v1';
 export const ACTIONS = [
   ['forward', 'Avanzar', 'KeyW'], ['back', 'Retroceder', 'KeyS'], ['left', 'Izquierda', 'KeyA'], ['right', 'Derecha', 'KeyD'],
   ['run', 'Correr', 'ShiftLeft'], ['jump', 'Saltar', 'Space'], ['dodge', 'Esquivar', 'KeyQ'], ['capture', 'Capturar (mantener)', 'KeyE'],
-  ['interact', 'Abrir cofre / Acariciar', 'KeyF'], ['combo', 'Combo', 'KeyR'],
+  ['interact', 'Cofre / Hablar / Acariciar', 'KeyF'], ['combo', 'Combo', 'KeyR'],
   ['dance', 'Bailar', 'KeyB'], ['chat', 'Chat de comandos', 'KeyT'],
-  ['p1', 'Poder 1', 'Digit1'], ['p2', 'Poder 2', 'Digit2'], ['p3', 'Poder 3', 'Digit3'], ['hint', 'Mostrar ayuda', 'KeyH'],
+  ['p1', 'Poder 1', 'Digit1'], ['p2', 'Poder 2', 'Digit2'], ['p3', 'Poder 3', 'Digit3'], ['p4', 'Poder 4', 'Digit4'], ['p5', 'Poder 5', 'Digit5'], ['p6', 'Poder 6', 'Digit6'], ['p7', 'Poder 7', 'Digit7'],
+  ['eat', 'Comer (curar)', 'KeyV'], ['bag', 'Mochila', 'KeyI'], ['hint', 'Mostrar ayuda', 'KeyH'],
 ];
 
 export const QUALITIES = {

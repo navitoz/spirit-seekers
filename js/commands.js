@@ -356,7 +356,7 @@ export class Commands {
       if (this.chick) b.push(`<div class="buff blue">🐥 Pollito guardián <b>${Math.ceil(this.chick.life)} s</b></div>`);
       const np = this.papoias.length; if (np) b.push(`<div class="buff yel">💛 Papoias <b>×${np}</b></div>`);
       if (this.sakura.active) b.push(`<div class="buff pink">🌸 13·07·24 <b>${Math.ceil(this.sakura.timer)} s</b></div>`);
-      const html = b.join(''); if (html !== this.lastBuffs) { this.buffs.innerHTML = html; this.lastBuffs = html; }
+      const html = b.join('') + (this.game.shop?.buffHtml() || ''); if (html !== this.lastBuffs) { this.buffs.innerHTML = html; this.lastBuffs = html; }
     }
   }
 }
