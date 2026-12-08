@@ -348,7 +348,7 @@ export class Powers {
     if (s.skillCd > 0) { g.audio.fail(); return false; }
     s.skillCd = this.cdMax(s); s.castT = 0.6; s.friend += 0.6 * g.player.hero.friendBonus;
     g.particles.burst(up(s.pos, 1), 24, { color: C(s.type.glow), size: 0.5, spread: 0.6, vel: [0, 3, 0], velRand: 3, life: 0.6 });
-    this.power(s).cast(g, s);
+    this.power(s).cast(g, s); g.story?.emit('power');
     g.ui.renderParty();
     return true;
   }

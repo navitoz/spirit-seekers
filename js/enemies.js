@@ -255,6 +255,9 @@ export class Enemies {
           const p = pl.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
           if (height(p.x, p.z) < 1.5 || g.inSafeZone(p, 34)) continue;
           const zn = zoneAt(p.x, p.z), pool = [...(POOL[zn] || POOL.planta), ...(night > 0.5 ? NIGHT_POOL : [])];
+          const st = g.story;
+          if (st?.built && !st.isCorrupt(zn) && Math.random() < 0.4) break;          // zona purificada: más tranquila
+          if (st?.built && st.isCorrupt(zn) && (st.S.main > 0) && Math.random() < 0.22) { const ce = st.spawnCorrupt(p, zn); void ce; break; }
           let kind = pool[Math.floor(Math.random() * pool.length)];
           const hasCap = this.list.some(e => e.k.elite && e.state !== 'dead');
           if (night > 0.5 && !hasCap && (this.capT || 0) <= 0 && Math.random() < 0.14) {

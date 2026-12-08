@@ -32,7 +32,16 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Comida**: Baya dulce (cura 30), Bollo de miel (cura 70), Pastel estelar (cura todo y regenera), Té de pétalos (más velocidad), Galleta de espíritu (+XP al equipo) y Caramelo de amistad (+cariño). **V** come lo que cure; **I** abre la mochila. Los monstruos a veces sueltan comida y los jefes siempre dejan un pastel.
 - **Mejoras del extractor**: Núcleo potente (+daño), Rayo amable (captura más rápida), Carga rápida y Lente lejana (más alcance de captura). El cristal brilla más con cada mejora.
 
-## Parte 5 (actual) — Cueva Raíz (calabozo)
+## Parte 6 (actual) — Historia, misiones, mapa y tutorial
+- **Historia**: la corrupción del Rey Hongo hizo brotar un **tótem corrompido** en cada una de las 5 zonas. Purifícalos y derrota al rey para salvar el Valle Verde (**Capítulo 1**).
+- **Abuela Brisa** 🦉 (en la puerta de la carpa del campamento): da las **misiones principales** con diálogos y recompensas. Encima de su cabeza verás **!** (tiene algo para ti) o **?** (misión en curso).
+- **Rufo el explorador** 🧭: **encargos** que se repiten (derrotar monstruos, capturar espíritus de un elemento, purificar corrompidos, usar poderes, comer…) a cambio de cristales y comida.
+- **Ritual de purificación**: acércate a un tótem y pulsa **F**. Llegan 2 oleadas de guardianes (desde el segundo tótem, con un **élite**). Al ganar, las raíces se vuelven verdes, brotan flores y la zona queda más tranquila. En las zonas sin purificar a veces aparecen **espíritus corrompidos** que, al vencerlos, puedes capturar.
+- **Mapa** (**M**): toda la isla con el campamento, los personajes, los tótems (☠ / 🌸), la Cueva Raíz, los cofres y tu posición.
+- **Brújula** arriba con el objetivo ⭐ y su distancia, una **columna de luz** sobre el objetivo y una **guía de misión** a la izquierda.
+- **Tutorial guiado** en las partidas nuevas (moverse, mirar, saltar, capturar, pelear, poderes, mapa). Se salta con **K**.
+
+## Parte 5 — Cueva Raíz (calabozo)
 - Entrada en la puerta de raíces del norte del valle (pulsa **F**, necesitas al menos un espíritu). Nivel recomendado 8+.
 - Calabozo completo con 8 zonas: entrada con estatuas de guardianes, **pasillo de púas** (trampa: espera o salta), **Sala de los Pilares** (las rejas se cierran y llegan 2 oleadas), galería, **cámara del tesoro** con cofre, **Caverna de Cristal** y el **Trono del Rey Hongo**.
 - Muchos detalles: antorchas que parpadean, estandartes que ondean, cadenas, calaveras, barriles, cristales brillantes, poza oscura, raíces colgando, polvo flotante, runas mágicas y un árbol‑raíz corrompido con corazón latiendo.

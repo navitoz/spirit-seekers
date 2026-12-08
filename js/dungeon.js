@@ -651,7 +651,7 @@ export class Dungeon {
     g.fx.wave(p, 3, 0xfff0a0, 0.6); g.audio.capture();
     const s = new Spirit(g, id, { pos: p, home: p, level: 4 + g.dangerLevel + Math.floor(Math.random() * 4), shiny: Math.random() < 1 / 40 });
     s.fixed = true; g.wild.push(s); this.purified.push(s);
-    g.ui.toast(`✨ ¡Purificaste a <b>${SPECIES[id].name}</b>! Ahora puedes capturarlo (<b>E</b>).`);
+    g.ui.toast(`✨ ¡Purificaste a <b>${SPECIES[id].name}</b>! Ahora puedes capturarlo (<b>E</b>).`); g.story?.emit('corrupt');
   }
   spawnWave(area, list) {
     const g = this.game, a = AREAS.find(x => x.id === area), out = [];

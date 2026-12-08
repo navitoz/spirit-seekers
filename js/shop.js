@@ -196,7 +196,7 @@ export class Shop {
   }
   pay(price) {
     const S = this.save; if (S.crystals < price) { this.game.audio.fail(); this.sayLine = '¡Uy! Te faltan cristales ◆'; this.render(); return false; }
-    S.crystals -= price; this.game.audio.tone(1320, 0.1, 'sine', 0.06, 0); this.game.audio.tone(1760, 0.16, 'sine', 0.05, 0, 0.08); return true;
+    S.crystals -= price; this.game.story?.emit('buy'); this.game.audio.tone(1320, 0.1, 'sine', 0.06, 0); this.game.audio.tone(1760, 0.16, 'sine', 0.05, 0, 0.08); return true;
   }
   buyAmulet() {
     const S = this.save, t = (S.gear.amulet || 0) + 1, A = AMULETS[t]; if (!A || !this.pay(A.price)) return;
@@ -236,7 +236,7 @@ export class Shop {
     const g = this.game, pl = g.player, S = this.save, F = FOODS[id];
     if (!F || !(S.inv[id] > 0) || !pl || pl.dead || g.cinematic || this.eatCd > 0) return false;
     if (F.heal && !F.regen && pl.hp >= pl.maxHp) { if (!quiet) g.ui.toast('Ya tienes la vida llena 💚'); return false; }
-    S.inv[id]--; this.eatCd = 0.8;
+    S.inv[id]--; this.eatCd = 0.8; g.story?.emit('eat');
     if (F.heal) { const h = Math.min(pl.maxHp - pl.hp, F.heal); pl.hp += h; if (h > 0) g.fx.number(pl.pos.clone().setY(pl.pos.y + 0.6), h, 'heal'); }
     if (F.regen) this.buff.regen = F.regen;
     if (F.speed) this.buff.speed = F.speed;

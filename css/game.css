@@ -281,3 +281,57 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bossbar small{display:block;text-align:right;font-size:12px;opacity:.8;margin-top:2px}
 #fps{position:fixed;right:14px;bottom:10px;z-index:30;font:600 12px/1 monospace;color:#d8ffd8;background:rgba(0,0,0,.45);padding:4px 7px;border-radius:6px;pointer-events:none}
 #fps.hidden{display:none}
+/* Parte 6 · historia, misiones, mapa y tutorial */
+.quest{position:fixed;top:118px;left:16px;width:280px;z-index:20;pointer-events:none;background:linear-gradient(180deg,rgba(20,16,40,.72),rgba(20,16,40,.55));border:1px solid rgba(255,220,140,.35);border-radius:12px;padding:10px 12px;color:#f4ecff;font-size:13px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.quest.hidden{display:none}
+.quest .qh{font-weight:700;color:#ffe08a;font-size:14px;margin-bottom:2px}
+.quest .qd{opacity:.95}
+.quest .qbar{position:relative;height:12px;background:rgba(0,0,0,.4);border-radius:6px;margin-top:6px;overflow:hidden}
+.quest .qbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ffd36a,#ff9a4a);border-radius:6px;transition:width .3s}
+.quest .qbar span{position:absolute;right:6px;top:-1px;font-size:10px;font-weight:700}
+.quest .qs{margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,.12);font-size:12px}
+.quest .qs em{font-style:normal;color:#bfe6ff;font-weight:700}
+.quest .qp{margin-top:6px;font-size:11px;opacity:.8}
+.compass{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:360px;height:30px;z-index:19;pointer-events:none;background:linear-gradient(90deg,rgba(15,12,30,0),rgba(15,12,30,.6) 20%,rgba(15,12,30,.6) 80%,rgba(15,12,30,0));border-radius:15px;overflow:hidden}
+.compass.hidden{display:none}
+.compass .mid{position:absolute;left:50%;top:2px;bottom:2px;width:2px;background:rgba(255,230,160,.6)}
+.compass .strip{position:absolute;inset:0}
+.compass .cm{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:15px;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap}
+.compass .cm.card{font-weight:700;font-size:13px;color:#d8d0ff}
+.compass .cm.goal{font-size:16px;color:#ffe07a}
+.compass .cm.goal em{font-style:normal;font-size:11px;margin-left:3px;font-weight:700}
+.compass .cm.bad{font-size:13px;opacity:.8}
+.tut{position:fixed;left:16px;top:38%;width:300px;z-index:21;pointer-events:none;background:linear-gradient(180deg,rgba(30,40,80,.85),rgba(20,24,50,.8));border:2px solid #ffd36a;border-radius:14px;padding:12px 14px;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.35);animation:tutin .4s ease-out}
+.tut.hidden{display:none}
+@keyframes tutin{from{transform:translateX(-30px);opacity:0}to{transform:none;opacity:1}}
+.tut .th{font-weight:700;color:#ffd36a;display:flex;justify-content:space-between}
+.tut .th span{opacity:.7;font-size:12px}
+.tut p{margin:8px 0;font-size:15px;line-height:1.4}
+.tut .dots{display:flex;gap:5px}
+.tut .dots i{width:18px;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}
+.tut .dots i.done{background:#7dff9a}.tut .dots i.cur{background:#ffd36a}
+.tut small{display:block;margin-top:8px;opacity:.6;font-size:11px}
+.dlg{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);width:min(680px,86vw);z-index:45;background:linear-gradient(180deg,rgba(255,250,240,.97),rgba(246,236,220,.97));color:#3a2a20;border:3px solid #c89a5a;border-radius:16px;padding:14px 20px 12px;box-shadow:0 10px 40px rgba(0,0,0,.4);cursor:pointer;animation:dlgin .25s ease-out}
+.dlg.hidden{display:none}
+@keyframes dlgin{from{transform:translate(-50%,20px);opacity:0}to{transform:translateX(-50%);opacity:1}}
+.dlg .who{display:flex;align-items:center;gap:8px;font-size:16px;margin-bottom:4px}
+.dlg .who span{font-size:26px}
+.dlg .who b{color:#8a4a20}
+.dlg p{margin:0;font-size:17px;line-height:1.45}
+.dlg small{display:block;text-align:right;opacity:.55;font-size:11px;margin-top:6px}
+.mapw{position:fixed;inset:0;z-index:50;background:rgba(8,6,20,.6);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+.mapw.hidden{display:none}
+.mapbox{background:linear-gradient(180deg,#f6ecd8,#e8d8b8);border:4px solid #8a5a32;border-radius:18px;padding:12px 16px 16px;box-shadow:0 20px 60px rgba(0,0,0,.5);color:#3a2a1a;max-height:96vh}
+.mapbox header{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.mapbox header h2{margin:0;font-size:22px}
+.mapbox header span{flex:1;font-size:14px}
+.mapbox .x{background:#8a5a32;color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}
+.mapbody{display:flex;gap:14px}
+#mapcv{width:min(620px,74vh);height:min(620px,74vh);border-radius:12px;border:3px solid #a8844a;background:#3a8ac8}
+.legend{width:220px;font-size:13px;overflow:auto}
+.legend h3{margin:6px 0 4px;font-size:14px;color:#8a4a20}
+.legend p{margin:0 0 6px;line-height:1.35}
+.legend .gl{color:#8a6a00}
+.legend ul{list-style:none;margin:0;padding:0}
+.legend li{padding:2px 0}
+.legend li.ok{color:#2a8a4a;font-weight:700}
