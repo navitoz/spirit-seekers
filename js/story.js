@@ -558,53 +558,238 @@ export class Story {
     this.mapOpen = open; $('map').classList.toggle('hidden', !open); g.uiOpen = open;
     if (open) { g.input.keys.clear(); document.exitPointerLock?.(); this.drawMap(); this.emit('map'); g.audio.tone(660, 0.1, 'triangle', 0.05, 200); }
   }
-  drawMap() {
-    const cv = $('mapcv'), x = cv.getContext('2d'), N = 620, EXT = 230, g = this.game, S = this.S;
-    const toPx = (wx, wz) => [(wx + EXT) / (2 * EXT) * N, (wz + EXT) / (2 * EXT) * N];
-    if (!this.mapBase) {
-      const b = document.createElement('canvas'); b.width = b.height = 155; const bx = b.getContext('2d'), img = bx.createImageData(155, 155), c = new THREE.Color();
-      for (let j = 0; j < 155; j++) for (let i = 0; i < 155; i++) {
-        const wx = -EXT + (i + 0.5) / 155 * 2 * EXT, wz = -EXT + (j + 0.5) / 155 * 2 * EXT, h = height(wx, wz), o = (j * 155 + i) * 4;
-        if (h < 0.15) { const d = Math.min(1, -h / 8); img.data.set([70 - d * 40, 160 - d * 60, 210 - d * 40, 255], o); continue; }
-        colorAt(wx, wz, c); const sh = 0.85 + Math.min(0.3, h / 60);
-        img.data.set([Math.min(255, c.r * 255 * sh), Math.min(255, c.g * 255 * sh), Math.min(255, c.b * 255 * sh), 255], o);
+  // ---------------- mapa ilustrado ----------------
+  // el terreno se calcula poco a poco (sin tirones) y luego se pinta una vez en alta resolución
+  mapBaseStep(budget = 6) {
+    const G = 256, EXT = 185;
+    if (!this.mapGen) this.mapGen = { G, EXT, row: 0, H: new Float32Array((G + 1) * (G + 1)), C: new Uint8ClampedArray(G * G * 4) };
+    const M = this.mapGen, c = new THREE.Color(), t0 = performance.now();
+    while (M.row <= G && performance.now() - t0 < budget) {
+      const j = M.row, wz = -EXT + j / G * 2 * EXT;
+      for (let i = 0; i <= G; i++) M.H[j * (G + 1) + i] = height(-EXT + i / G * 2 * EXT, wz);
+      if (j < G) for (let i = 0; i < G; i++) {
+        const wx = -EXT + (i + 0.5) / G * 2 * EXT, wzc = -EXT + (j + 0.5) / G * 2 * EXT, o = (j * G + i) * 4;
+        colorAt(wx, wzc, c); M.C[o] = c.r * 255; M.C[o + 1] = c.g * 255; M.C[o + 2] = c.b * 255; M.C[o + 3] = 255;
       }
-      bx.putImageData(img, 0, 0); this.mapBase = b;
+      M.row++;
     }
-    x.imageSmoothingEnabled = true; x.drawImage(this.mapBase, 0, 0, N, N);
-    x.fillStyle = 'rgba(10,20,40,.08)'; x.fillRect(0, 0, N, N);
-    // corrupción
-    for (const t of this.totems) {
-      const [px, pz] = toPx(t.pos.x, t.pos.z), done = S.purified[t.T.id];
-      const gr = x.createRadialGradient(px, pz, 2, px, pz, 60); gr.addColorStop(0, done ? 'rgba(120,255,170,.45)' : 'rgba(110,30,170,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = gr; x.beginPath(); x.arc(px, pz, 60, 0, 6.3); x.fill();
+    if (M.row > G && !this.mapBase) this.paintMapBase();
+    return !!this.mapBase;
+  }
+  paintMapBase() {
+    const { G, EXT, H, C } = this.mapGen, W = 1280, k = W / (2 * EXT), g = this.game;
+    const hAt = (i, j) => H[Math.max(0, Math.min(G, j)) * (G + 1) + Math.max(0, Math.min(G, i))];
+    const rnd = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    // 1) color + relieve con luz del noroeste, a baja resolución y suavizado
+    const lo = document.createElement('canvas'); lo.width = lo.height = G; const lx = lo.getContext('2d'), img = lx.createImageData(G, G);
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const h = (hAt(i, j) + hAt(i + 1, j) + hAt(i, j + 1) + hAt(i + 1, j + 1)) / 4, o = (j * G + i) * 4;
+      if (h < 0.15) {
+        const d = Math.min(1, Math.max(0, -h / 9)), e = d * d * (3 - 2 * d);
+        img.data[o] = 96 - e * 62; img.data[o + 1] = 190 - e * 92; img.data[o + 2] = 214 - e * 46; img.data[o + 3] = 255; continue;
+      }
+      const dx = hAt(i + 1, j) - hAt(i - 1, j), dz = hAt(i, j + 1) - hAt(i, j - 1);
+      const sh = Math.max(0.62, Math.min(1.3, 1 - (dx + dz) * 0.11 + h * 0.004));
+      const P = [236, 222, 190];   // tono de pergamino para que parezca pintado
+      for (let q = 0; q < 3; q++) img.data[o + q] = Math.min(255, (C[o + q] * 0.86 + P[q] * 0.14) * sh);
+      img.data[o + 3] = 255;
     }
-    const icon = (wx, wz, ch, size = 22, ring) => {
-      const [px, pz] = toPx(wx, wz);
-      if (ring) { x.strokeStyle = ring; x.lineWidth = 3; x.beginPath(); x.arc(px, pz, size * 0.75, 0, 6.3); x.stroke(); }
-      x.font = `${size}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, px, pz);
+    lx.putImageData(img, 0, 0);
+    const cv = document.createElement('canvas'); cv.width = cv.height = W; const x = cv.getContext('2d');
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(lo, 0, 0, W, W);
+    // 2) líneas de nivel nítidas (marching squares): costa, ecos en el mar y curvas del relieve
+    const contour = (level) => {
+      const P2 = new Path2D(), s = W / G;
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+        const a = hAt(i, j) - level, b = hAt(i + 1, j) - level, c2 = hAt(i + 1, j + 1) - level, d = hAt(i, j + 1) - level;
+        const idx = (a > 0 ? 8 : 0) | (b > 0 ? 4 : 0) | (c2 > 0 ? 2 : 0) | (d > 0 ? 1 : 0);
+        if (idx === 0 || idx === 15) continue;
+        const T = [(i + a / (a - b)) * s, j * s], Rr = [(i + 1) * s, (j + b / (b - c2)) * s], B = [(i + d / (d - c2)) * s, (j + 1) * s], L = [i * s, (j + a / (a - d)) * s];
+        const seg = (p, q) => { P2.moveTo(p[0], p[1]); P2.lineTo(q[0], q[1]); };
+        switch (idx) {
+          case 1: case 14: seg(L, B); break; case 2: case 13: seg(B, Rr); break; case 3: case 12: seg(L, Rr); break;
+          case 4: case 11: seg(T, Rr); break; case 6: case 9: seg(T, B); break; case 7: case 8: seg(L, T); break;
+          case 5: seg(L, T); seg(B, Rr); break; case 10: seg(T, Rr); seg(L, B); break;
+        }
+      }
+      return P2;
     };
-    const label = (wx, wz, txt, dy = 20) => { const [px, pz] = toPx(wx, wz); x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(txt, px, pz + dy); x.fillStyle = '#fff'; x.fillText(txt, px, pz + dy); };
-    const tg = this.target();
-    icon(PLACES.camp.x, PLACES.camp.z, '⛺', 24); label(PLACES.camp.x, PLACES.camp.z, 'Campamento', 22);
-    icon(this.npcs.brisa.pos.x + 6, this.npcs.brisa.pos.z - 6, '🦉', 18);
-    icon(this.npcs.rufo.pos.x - 6, this.npcs.rufo.pos.z + 6, '🧭', 18);
-    icon(PLACES.dungeon.x, PLACES.dungeon.z, '🕳️', 24, (g.save.dungeon?.cleared ? '#7dff9a' : '#c07aff')); label(PLACES.dungeon.x, PLACES.dungeon.z, 'Cueva Raíz', 24);
-    for (const t of this.totems) { const d = S.purified[t.T.id]; icon(t.pos.x, t.pos.z, d ? '🌸' : '☠️', 22, d ? '#7dff9a' : '#c07aff'); label(t.pos.x, t.pos.z, t.T.name, 24); }
-    for (const ch of g.chests || []) if (!ch.opened) icon(ch.group.position.x, ch.group.position.z, '🎁', 14);
-    if (tg) { const [px, pz] = toPx(tg.pos.x, tg.pos.z); x.strokeStyle = '#ffd84a'; x.lineWidth = 3; x.setLineDash([6, 5]); x.beginPath(); x.arc(px, pz, 22 + Math.sin(this.t * 4) * 2, 0, 6.3); x.stroke(); x.setLineDash([]); }
-    // jugador
-    const pl = g.player, [ppx, ppz] = toPx(pl.pos.x, pl.pos.z), dir = new THREE.Vector3(); g.camera.getWorldDirection(dir);
-    const a = Math.atan2(dir.z, dir.x);
-    x.save(); x.translate(ppx, ppz); x.rotate(a); x.fillStyle = '#ffffff'; x.strokeStyle = '#1a2a4a'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -8); x.lineTo(-4, 0); x.lineTo(-8, 8); x.closePath(); x.fill(); x.stroke(); x.restore();
+    x.lineCap = x.lineJoin = 'round';
+    for (const [lv, w, col] of [[-3.2, 1.2, 'rgba(220,245,255,.22)'], [-1.4, 1.6, 'rgba(230,250,255,.38)']]) { x.strokeStyle = col; x.lineWidth = w; x.stroke(contour(lv)); }
+    const coast = contour(0.15);
+    x.strokeStyle = 'rgba(255,250,230,.85)'; x.lineWidth = 5; x.stroke(coast);
+    x.strokeStyle = 'rgba(90,70,45,.75)'; x.lineWidth = 1.6; x.stroke(coast);
+    for (let lv = 8; lv < 60; lv += 8) { x.strokeStyle = `rgba(70,50,30,${lv % 16 ? 0.12 : 0.2})`; x.lineWidth = lv % 16 ? 0.8 : 1.2; x.stroke(contour(lv)); }
+    const toP = (wx, wz) => [(wx + EXT) * k, (wz + EXT) * k];
+    // 3) olitas en el mar abierto
+    x.strokeStyle = 'rgba(225,245,255,.45)'; x.lineWidth = 1.6;
+    for (let n = 0, c3 = 0; n < 900 && c3 < 70; n++) {
+      const wx = (rnd(n) - 0.5) * 2 * EXT, wz = (rnd(n + 500) - 0.5) * 2 * EXT, h = height(wx, wz);
+      if (h > -5) continue; c3++;
+      const [px, py] = toP(wx, wz), r = 5 + rnd(n + 9) * 4;
+      x.beginPath(); x.arc(px - r, py, r, Math.PI * 1.15, Math.PI * 1.9); x.arc(px + r * 0.9, py, r, Math.PI * 1.1, Math.PI * 1.85); x.stroke();
+    }
+    // 4) caminos de tierra
+    const PATHS2 = [[[18, 52], [12, 30], [6, 0], [2, -40], [-2, -80], [0, -112]], [[18, 52], [-8, 60], [-30, 58], [-44, 54]], [[18, 52], [42, 66], [62, 80], [76, 88]], [[12, 30], [40, 10], [62, -22], [82, -48]], [[6, 0], [-28, -24], [-56, -50], [-78, -68]]];
+    const curve = (pts) => { x.beginPath(); let [px, py] = toP(...pts[0]); x.moveTo(px, py); for (let n = 1; n < pts.length - 1; n++) { const [ax, ay] = toP(...pts[n]), [bx, by] = toP(...pts[n + 1]); x.quadraticCurveTo(ax, ay, (ax + bx) / 2, (ay + by) / 2); } const [ex, ey] = toP(...pts[pts.length - 1]); x.lineTo(ex, ey); };
+    for (const pts of PATHS2) { curve(pts); x.strokeStyle = 'rgba(240,222,180,.9)'; x.lineWidth = 7; x.stroke(); }
+    for (const pts of PATHS2) { curve(pts); x.strokeStyle = 'rgba(120,82,45,.8)'; x.lineWidth = 1.8; x.setLineDash([7, 6]); x.stroke(); }
+    x.setLineDash([]);
+    // 5) cráter del volcán
+    { const [vx, vy] = toP(PLACES.volcano.x, PLACES.volcano.z), gr = x.createRadialGradient(vx, vy, 2, vx, vy, 34); gr.addColorStop(0, 'rgba(255,230,120,.95)'); gr.addColorStop(0.35, 'rgba(255,110,40,.8)'); gr.addColorStop(1, 'rgba(120,30,10,0)'); x.fillStyle = gr; x.beginPath(); x.arc(vx, vy, 34, 0, 6.3); x.fill(); }
+    // 6) árboles dibujados (de atrás hacia delante)
+    const pal = { planta: ['#3f8a3f', '#4d9a45', '#5aa64c'], viento: ['#78b84e', '#8cc65a'], agua: ['#4f9c58', '#5fae62'], tierra: ['#3e7a55', '#4c8a5c'], fuego: ['#6b6b3a'] };
+    const trees = [...(g.world.treeSpots || [])].sort((a, b2) => a.z - b2.z);
+    for (const [n, t] of trees.entries()) {
+      const [px, py] = toP(t.x, t.z), cols = pal[t.zn] || pal.planta, col = cols[n % cols.length];
+      if (t.kind === 'pine') {
+        const h = 4 + t.s * 4, w = h * 0.55;
+        x.fillStyle = 'rgba(30,40,20,.35)'; x.beginPath(); x.ellipse(px + 1.5, py + 1, w * 0.7, w * 0.35, 0, 0, 6.3); x.fill();
+        x.fillStyle = '#2d6b45'; x.beginPath(); x.moveTo(px, py - h); x.lineTo(px + w, py + 1); x.lineTo(px - w, py + 1); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(px, py - h); x.lineTo(px, py + 1); x.lineTo(px - w, py + 1); x.closePath(); x.fill();
+      } else {
+        const r = 2.4 + t.s * 2.2;
+        x.fillStyle = 'rgba(30,40,20,.35)'; x.beginPath(); x.arc(px + 1.6, py + 1.6, r, 0, 6.3); x.fill();
+        x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, 6.3); x.fill();
+        x.fillStyle = 'rgba(255,255,220,.28)'; x.beginPath(); x.arc(px - r * 0.35, py - r * 0.35, r * 0.45, 0, 6.3); x.fill();
+      }
+    }
+    // 7) nombres de las zonas, estilo mapa antiguo
+    const names = [['forest', 'Bosque Raíz'], ['lake', 'Lago Espejo'], ['rocks', 'Colinas Pétreas'], ['volcano', 'Cumbre Ardiente'], ['meadow', 'Pradera Susurrante']];
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (const [id, nm] of names) {
+      const [px, py] = toP(PLACES[id].x, PLACES[id].z - 26);
+      x.font = 'italic 700 34px Georgia, "Times New Roman", serif';
+      x.lineWidth = 7; x.strokeStyle = 'rgba(255,246,222,.92)'; x.strokeText(nm, px, py);
+      x.fillStyle = '#4a2c12'; x.fillText(nm, px, py);
+    }
+    // 8) textura de papel y viñeta
+    const pn = document.createElement('canvas'); pn.width = pn.height = 160; const nx = pn.getContext('2d'), ni = nx.createImageData(160, 160);
+    for (let n = 0; n < 160 * 160; n++) { const v = 200 + rnd(n * 1.37) * 55; ni.data.set([v, v * 0.95, v * 0.85, 255], n * 4); }
+    nx.putImageData(ni, 0, 0);
+    x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.18; x.fillStyle = x.createPattern(pn, 'repeat'); x.fillRect(0, 0, W, W);
+    x.globalAlpha = 1;
+    const vg = x.createRadialGradient(W / 2, W / 2, W * 0.36, W / 2, W / 2, W * 0.75); vg.addColorStop(0, 'rgba(255,255,255,1)'); vg.addColorStop(1, 'rgba(150,110,70,1)');
+    x.fillStyle = vg; x.fillRect(0, 0, W, W); x.globalCompositeOperation = 'source-over';
+    // 9) rosa de los vientos
+    const cx = W - 84, cy = W - 96;
+    x.save(); x.translate(cx, cy);
+    x.fillStyle = 'rgba(255,248,228,.7)'; x.beginPath(); x.arc(0, 0, 56, 0, 6.3); x.fill();
+    x.strokeStyle = 'rgba(90,60,30,.7)'; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 56, 0, 6.3); x.stroke(); x.beginPath(); x.arc(0, 0, 44, 0, 6.3); x.stroke();
+    for (let q = 0; q < 8; q++) {
+      const big = q % 2 === 0, L = big ? 50 : 30, w = big ? 9 : 6; x.save(); x.rotate(q * Math.PI / 4);
+      x.fillStyle = q === 0 ? '#c0392b' : '#7a5230'; x.beginPath(); x.moveTo(0, -L); x.lineTo(w, 0); x.lineTo(0, 0); x.closePath(); x.fill();
+      x.fillStyle = q === 0 ? '#e8705f' : '#c9a37a'; x.beginPath(); x.moveTo(0, -L); x.lineTo(-w, 0); x.lineTo(0, 0); x.closePath(); x.fill(); x.restore();
+    }
+    x.fillStyle = '#5a3a1a'; x.font = 'bold 20px Georgia, serif'; x.fillText('N', 0, -70); x.restore();
+    this.mapBase = cv;
+  }
+
+  // iconos dibujados a mano para el mapa y la leyenda
+  mapIcon(x, kind, px, py, s = 1, on) {
+    x.save(); x.translate(px, py); x.scale(s, s);
+    const badge = (fill, ring) => {
+      x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 6; x.shadowOffsetY = 2;
+      x.fillStyle = fill; x.beginPath(); x.arc(0, 0, 13, 0, 6.3); x.fill();
+      x.shadowColor = 'transparent'; x.lineWidth = 2.5; x.strokeStyle = ring; x.stroke();
+    };
+    if (kind === 'camp') {
+      badge('#fff4dc', '#b5651d');
+      x.fillStyle = '#d2452f'; x.beginPath(); x.moveTo(0, -8); x.lineTo(8, 6); x.lineTo(-8, 6); x.closePath(); x.fill();
+      x.fillStyle = '#7a1f12'; x.beginPath(); x.moveTo(0, -1); x.lineTo(2.8, 6); x.lineTo(-2.8, 6); x.closePath(); x.fill();
+    } else if (kind === 'cave') {
+      badge('#e9dfcf', on ? '#3fbf6a' : '#8e44ad');
+      x.fillStyle = '#8a7a66'; x.beginPath(); x.moveTo(-10, 7); x.quadraticCurveTo(-9, -9, 0, -9); x.quadraticCurveTo(9, -9, 10, 7); x.closePath(); x.fill();
+      x.fillStyle = '#1d1426'; x.beginPath(); x.moveTo(-5, 7); x.quadraticCurveTo(-5, -3, 0, -3); x.quadraticCurveTo(5, -3, 5, 7); x.closePath(); x.fill();
+    } else if (kind === 'totem') {
+      badge(on ? '#eafff0' : '#efe6f7', on ? '#3fbf6a' : '#8e44ad');
+      if (on) { for (let q = 0; q < 5; q++) { x.fillStyle = '#ff8fc0'; x.beginPath(); x.ellipse(Math.cos(q * 1.2566) * 4.5, Math.sin(q * 1.2566) * 4.5, 4, 2.6, q * 1.2566, 0, 6.3); x.fill(); } x.fillStyle = '#ffd84a'; x.beginPath(); x.arc(0, 0, 2.6, 0, 6.3); x.fill(); }
+      else { x.fillStyle = '#7d3cb5'; x.beginPath(); x.moveTo(0, -10); x.lineTo(6, -1); x.lineTo(0, 9); x.lineTo(-6, -1); x.closePath(); x.fill(); x.fillStyle = '#c59bff'; x.beginPath(); x.moveTo(0, -10); x.lineTo(-6, -1); x.lineTo(0, 1); x.closePath(); x.fill(); }
+    } else if (kind === 'brisa') {
+      badge('#f3e2c4', '#8a6238');
+      x.fillStyle = '#c9a77c'; x.beginPath(); x.arc(0, 1, 9, 0, 6.3); x.fill();
+      x.fillStyle = '#c9a77c'; x.beginPath(); x.moveTo(-8, -4); x.lineTo(-6, -11); x.lineTo(-2, -6); x.fill(); x.beginPath(); x.moveTo(8, -4); x.lineTo(6, -11); x.lineTo(2, -6); x.fill();
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(-3.6, -0.5, 3.4, 0, 6.3); x.arc(3.6, -0.5, 3.4, 0, 6.3); x.fill();
+      x.fillStyle = '#222'; x.beginPath(); x.arc(-3.6, -0.5, 1.5, 0, 6.3); x.arc(3.6, -0.5, 1.5, 0, 6.3); x.fill();
+      x.fillStyle = '#f0a030'; x.beginPath(); x.moveTo(-1.5, 2.5); x.lineTo(1.5, 2.5); x.lineTo(0, 5); x.fill();
+    } else if (kind === 'rufo') {
+      badge('#fbe3cf', '#c0552a');
+      x.fillStyle = '#d9622b'; x.beginPath(); x.arc(-6.5, -6, 3.6, 0, 6.3); x.arc(6.5, -6, 3.6, 0, 6.3); x.fill();
+      x.beginPath(); x.arc(0, 1, 9, 0, 6.3); x.fill();
+      x.fillStyle = '#fff'; x.beginPath(); x.ellipse(0, 4, 5.5, 4, 0, 0, 6.3); x.fill();
+      x.fillStyle = '#222'; x.beginPath(); x.arc(-3.5, -0.5, 1.4, 0, 6.3); x.arc(3.5, -0.5, 1.4, 0, 6.3); x.arc(0, 2.6, 1.3, 0, 6.3); x.fill();
+    } else if (kind === 'chest') {
+      x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 4; x.shadowOffsetY = 1.5;
+      x.fillStyle = '#9a6034'; x.fillRect(-7, -3, 14, 9); x.shadowColor = 'transparent';
+      x.fillStyle = '#b8743f'; x.beginPath(); x.moveTo(-7, -3); x.quadraticCurveTo(0, -10, 7, -3); x.closePath(); x.fill();
+      x.fillStyle = '#ffd34a'; x.fillRect(-1.6, -3, 3.2, 4.5); x.fillRect(-7, -3.5, 14, 1.4);
+    } else if (kind === 'player') {
+      x.fillStyle = '#ffffff'; x.strokeStyle = '#1d3a6e'; x.lineWidth = 2.2;
+      x.beginPath(); x.moveTo(12, 0); x.lineTo(-8, -8); x.lineTo(-3.5, 0); x.lineTo(-8, 8); x.closePath(); x.fill(); x.stroke();
+    }
+    x.restore();
+  }
+
+  drawMap() {
+    const cv = $('mapcv'), g = this.game, S = this.S, N = 620, EXT = 185;
+    if (!this.mapBase) { while (!this.mapBaseStep(50)) { /* terminar de calcular el terreno */ } }
+    const dpr = Math.min(2, window.devicePixelRatio || 1), px2 = Math.round(N * dpr);
+    if (cv.width !== px2) { cv.width = cv.height = px2; }
+    const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    const toPx = (wx, wz) => [(wx + EXT) / (2 * EXT) * N, (wz + EXT) / (2 * EXT) * N];
+    x.drawImage(this.mapBase, 0, 0, N, N);
+    const t = this.t;
+    // corrupción (niebla morada que se mueve) o zona purificada (brillo verde)
+    for (const tt of this.totems) {
+      const [px, pz] = toPx(tt.pos.x, tt.pos.z), done = S.purified[tt.T.id];
+      const R = done ? 46 : 54 + Math.sin(t * 1.5 + px) * 3, gr = x.createRadialGradient(px, pz, 4, px, pz, R);
+      if (done) { gr.addColorStop(0, 'rgba(160,255,190,.5)'); gr.addColorStop(1, 'rgba(160,255,190,0)'); }
+      else { gr.addColorStop(0, 'rgba(90,20,140,.55)'); gr.addColorStop(0.7, 'rgba(70,15,110,.3)'); gr.addColorStop(1, 'rgba(60,10,90,0)'); }
+      x.fillStyle = gr; x.beginPath(); x.arc(px, pz, R, 0, 6.3); x.fill();
+      if (!done) { x.strokeStyle = 'rgba(160,90,220,.55)'; x.lineWidth = 1.5; x.setLineDash([4, 5]); x.lineDashOffset = -t * 8; x.beginPath(); x.arc(px, pz, 36, 0, 6.3); x.stroke(); x.setLineDash([]); }
+    }
+    const tg = this.target(), pl = g.player, [ppx, ppz] = toPx(pl.pos.x, pl.pos.z);
+    // ruta punteada hasta el objetivo
+    if (tg) {
+      const [tx, tz] = toPx(tg.pos.x, tg.pos.z);
+      if (Math.hypot(tx - ppx, tz - ppz) > 20) { x.strokeStyle = 'rgba(255,216,74,.95)'; x.lineWidth = 2.5; x.setLineDash([2, 7]); x.lineCap = 'round'; x.lineDashOffset = -t * 14; x.beginPath(); x.moveTo(ppx, ppz); x.lineTo(tx, tz); x.stroke(); x.setLineDash([]); }
+    }
+    // iconos
+    for (const ch of g.chests || []) if (!ch.opened) { const [px, pz] = toPx(ch.group.position.x, ch.group.position.z); this.mapIcon(x, 'chest', px, pz, 0.9); }
+    const cp = toPx(PLACES.camp.x, PLACES.camp.z), dp = toPx(PLACES.dungeon.x, PLACES.dungeon.z);
+    this.mapIcon(x, 'cave', dp[0], dp[1], 1.05, !!g.save.dungeon?.cleared);
+    for (const tt of this.totems) { const [px, pz] = toPx(tt.pos.x, tt.pos.z); this.mapIcon(x, 'totem', px, pz, 1, !!S.purified[tt.T.id]); }
+    this.mapIcon(x, 'brisa', cp[0] + 17, cp[1] - 13, 0.72);
+    this.mapIcon(x, 'rufo', cp[0] - 17, cp[1] + 13, 0.72);
+    this.mapIcon(x, 'camp', cp[0], cp[1], 1.1);
+    if (tg) {
+      const [tx, tz] = toPx(tg.pos.x, tg.pos.z), r = 19 + Math.sin(t * 4) * 2.5;
+      x.strokeStyle = '#ffd84a'; x.lineWidth = 3; x.shadowColor = 'rgba(255,200,60,.9)'; x.shadowBlur = 10;
+      x.beginPath(); x.arc(tx, tz, r, 0, 6.3); x.stroke(); x.shadowBlur = 0; x.shadowColor = 'transparent';
+    }
+    // jugador: cono de visión + flecha con brillo
+    const dir = new THREE.Vector3(); g.camera.getWorldDirection(dir); const a = Math.atan2(dir.z, dir.x);
+    const cone = x.createRadialGradient(ppx, ppz, 4, ppx, ppz, 60); cone.addColorStop(0, 'rgba(255,255,255,.55)'); cone.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = cone; x.beginPath(); x.moveTo(ppx, ppz); x.arc(ppx, ppz, 60, a - 0.5, a + 0.5); x.closePath(); x.fill();
+    const pr = 10 + (Math.sin(t * 3) * 0.5 + 0.5) * 6; x.strokeStyle = `rgba(127,240,255,${0.9 - (pr - 10) / 8})`; x.lineWidth = 2; x.beginPath(); x.arc(ppx, ppz, pr, 0, 6.3); x.stroke();
+    x.save(); x.translate(ppx, ppz); x.rotate(a); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 5; this.mapIcon(x, 'player', 0, 0, 1); x.restore();
     $('mapprog').innerHTML = `🌸 Valle purificado: <b>${this.purifiedCount}/5</b>`;
+    // leyenda (con los mismos iconos dibujados)
+    if (!this.legendIcons) {
+      this.legendIcons = {};
+      for (const [k2, on] of [['camp'], ['brisa'], ['rufo'], ['cave'], ['totem', false, 'totemC'], ['totem', true, 'totemP'], ['chest'], ['player']].map(v => [v[0], v[1], v[2] || v[0]])) {
+        const c = document.createElement('canvas'); c.width = c.height = 56; const cx = c.getContext('2d'); cx.scale(2, 2);
+        this.mapIcon(cx, k2, 14, 14, k2 === 'player' ? 0.9 : 0.95, on); this.legendIcons[on === undefined ? k2 : (on ? 'totemP' : 'totemC')] = c.toDataURL();
+      }
+    }
+    const I = (k2) => `<img class="mi" src="${this.legendIcons[k2]}" alt="">`;
     const q = this.quest;
     let lg = `<h3>📜 Misión</h3><p>${q ? `<b>${q.title}</b><br>${S.ready ? '✅ Vuelve con la Abuela Brisa' : q.desc}` : 'Capítulo 1 completo 🌟'}</p>`;
     if (tg) lg += `<p class="gl">⭐ Objetivo: <b>${tg.label}</b></p>`;
-    lg += '<h3>Tótems</h3><ul>' + this.totems.map(t => `<li class="${S.purified[t.T.id] ? 'ok' : ''}">${S.purified[t.T.id] ? '🌸' : '☠️'} ${t.T.name}</li>`).join('') + '</ul>';
-    lg += '<h3>Leyenda</h3><ul class="lg"><li>⛺ Campamento</li><li>🦉 Abuela Brisa</li><li>🧭 Rufo</li><li>🕳️ Cueva Raíz</li><li>🎁 Cofre</li><li>➤ Tú</li></ul>';
-    $('maplegend').innerHTML = lg;
+    lg += '<h3>Tótems</h3><ul>' + this.totems.map(tt => `<li class="${S.purified[tt.T.id] ? 'ok' : ''}">${I(S.purified[tt.T.id] ? 'totemP' : 'totemC')} ${tt.T.name}</li>`).join('') + '</ul>';
+    lg += `<h3>Leyenda</h3><ul class="lg"><li>${I('player')} Tú</li><li>${I('camp')} Campamento</li><li>${I('brisa')} Abuela Brisa</li><li>${I('rufo')} Rufo</li><li>${I('cave')} Cueva Raíz</li><li>${I('chest')} Cofre</li></ul>`;
+    if (lg !== this.lastLegend) { $('maplegend').innerHTML = lg; this.lastLegend = lg; }
   }
 
   // ---------------- interacción ----------------
@@ -660,6 +845,7 @@ export class Story {
     this.slowT = (this.slowT || 0) - dt;
     if (this.slowT <= 0) { this.slowT = 0.5; this.checkQuest(); this.renderTracker(); $('quest').classList.toggle('hidden', !!g.commands?.gardenOn || S.tut < TUT.length && S.tut < 7); }
     this.updateCompass();
-    if (this.mapOpen && Math.random() < dt * 4) this.drawMap();
+    if (this.mapOpen) { this.mapT = (this.mapT || 0) - dt; if (this.mapT <= 0) { this.mapT = 1 / 30; this.drawMap(); } }
+    else if (!this.mapBase && g.playing && !g.cinematic && !g.dungeon?.active && !g.commands?.gardenOn) this.mapBaseStep(3);
   }
 }
