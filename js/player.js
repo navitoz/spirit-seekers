@@ -1,0 +1,186 @@
+// Jugador (Navi / Valo): modelo animado, controles en tercera persona y cámara.
+import * as THREE from 'three';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { height, PLACES } from './world.js';
+
+export const HEROES = {
+  navi: {
+    name: 'Navi', model: 'Mage', hide: ['Mage_Hat', 'Spellbook', 'Spellbook_open', '2H_Staff', '1H_Wand'],
+    walk: 6.5, run: 11.5, jump: 9.5, dodgeCd: 0.55, doubleJump: true, friendBonus: 1, captureBonus: 1,
+    perk: 'Mejor movilidad', perkDesc: 'Corre más rápido, salta más alto, doble salto y esquiva más seguido.',
+  },
+  valo: {
+    name: 'Valo', model: 'Rogue', hide: ['Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Knife', 'Throwable'],
+    walk: 6, run: 9.8, jump: 8.5, dodgeCd: 0.9, doubleJump: false, friendBonus: 1.6, captureBonus: 1.25,
+    perk: 'Mejor amistad', perkDesc: 'Los espíritus le toman cariño más rápido y se dejan capturar con más facilidad.',
+  },
+};
+
+export class Player {
+  constructor(game, heroId, gltf) {
+    this.game = game; this.heroId = heroId; this.hero = HEROES[heroId];
+    this.model = skClone(gltf.scene);
+    this.model.traverse(o => {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; if (this.hero.hide.includes(o.name)) o.visible = false; }
+    });
+    this.hand = this.model.getObjectByName('handslot.r');
+    this.buildExtractor();
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.actions = {};
+    for (const clip of gltf.animations) this.actions[clip.name] = this.mixer.clipAction(clip);
+    for (const n of ['Jump_Full_Short', 'Dodge_Forward', 'Spellcast_Shoot', '1H_Melee_Attack_Slice_Diagonal', 'Hit_A', 'Death_A', 'Cheer', 'Interact', 'PickUp']) {
+      const a = this.actions[n]; if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    }
+    this.current = null; this.play('Idle');
+    this.mixer.addEventListener('finished', (e) => { if (e.action === this.oneShot) { this.oneShot = null; this.lock = 0; } });
+
+    this.pos = PLACES.camp.clone().add(new THREE.Vector3(0, 0, 4)); this.pos.y = height(this.pos.x, this.pos.z);
+    this.vy = 0; this.onGround = true; this.jumps = 0; this.facing = Math.PI; this.speedNow = 0; this.running = false;
+    this.dodgeT = 0; this.dodgeCd = 0; this.lock = 0; this.hp = 100; this.maxHp = 100; this.inv = 0; this.dead = false; this.regenT = 0;
+    this.model.position.copy(this.pos);
+    game.scene.add(this.model);
+
+    // cámara
+    this.yaw = Math.PI; this.pitch = 0.32; this.dist = 9; this.camPos = new THREE.Vector3();
+  }
+
+  buildExtractor() {
+    // Extractor de Espíritus: guantelete con cristal brillante
+    const g = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x5a6a7a, metalness: 0.6, roughness: 0.35 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xd9a84a, metalness: 0.7, roughness: 0.3 });
+    this.crystalMat = new THREE.MeshStandardMaterial({ color: 0x9ff7ff, emissive: 0x39d9ff, emissiveIntensity: 1.5, roughness: 0.1 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 10), metal); body.rotation.x = Math.PI / 2; body.position.z = 0.15;
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 6, 14), brass); ring1.position.z = 0.0;
+    const ring2 = ring1.clone(); ring2.position.z = 0.32;
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), this.crystalMat); crystal.position.z = 0.5; crystal.scale.set(1, 1, 1.6);
+    g.add(body, ring1, ring2, crystal);
+    g.rotation.set(0, 0, 0); g.position.set(0, 0.05, 0);
+    this.extractor = g; this.crystal = crystal;
+    (this.hand || this.model).add(g);
+  }
+
+  tip() { const p = new THREE.Vector3(); this.crystal.getWorldPosition(p); return p; }
+
+  play(name, fade = 0.18, once = false) {
+    const a = this.actions[name]; if (!a) return;
+    if (once) {
+      a.reset(); a.setEffectiveWeight(1); a.fadeIn(0.08).play();
+      if (this.current && this.current !== a) this.current.fadeOut(0.08);
+      this.oneShot = a; this.current = a; return;
+    }
+    if (this.current === a) return;
+    a.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play();
+    if (this.current) this.current.fadeOut(fade);
+    this.current = a;
+  }
+
+  oneshot(name, lockTime = 0.4) { this.play(name, 0.08, true); this.lock = lockTime; }
+
+  hurt(dmg, from) {
+    if (this.inv > 0 || this.dead || this.dodgeT > 0) return;
+    this.hp -= dmg; this.inv = 0.6; this.regenT = 6;
+    this.game.ui.flashDamage();
+    this.game.audio.hit();
+    if (from) { const k = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(5); this.knock = k; }
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.oneshot('Death_A', 99); this.game.onPlayerDeath(); }
+    else this.oneshot('Hit_A', 0.3);
+  }
+
+  respawn() {
+    this.dead = false; this.hp = this.maxHp; this.lock = 0; this.oneShot = null;
+    this.pos.copy(PLACES.camp).add(new THREE.Vector3(0, 0, 4)); this.pos.y = height(this.pos.x, this.pos.z);
+    this.play('Idle', 0.01);
+  }
+
+  update(dt, input) {
+    const H = this.hero;
+    this.mixer.update(dt);
+    this.inv = Math.max(0, this.inv - dt); this.lock = Math.max(0, this.lock - dt); this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    this.regenT -= dt; if (this.regenT <= 0 && this.hp < this.maxHp && !this.dead) this.hp = Math.min(this.maxHp, this.hp + dt * 6);
+    this.crystalMat.emissiveIntensity = 1.5 + Math.sin(performance.now() / 200) * 0.4 + (input.capture ? 3 : 0);
+
+    // cámara
+    this.yaw -= input.mdx * 0.0026; this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022, -0.25, 1.2);
+    this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 0.01, 4.5, 18);
+
+    if (this.dead || this.game.cinematic) { this.speedNow = 0; this.placeModel(dt); return; }
+
+    // movimiento relativo a la cámara
+    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const mv = new THREE.Vector3().addScaledVector(fwd, input.f).addScaledVector(right, input.r);
+    const moving = mv.lengthSq() > 0.01; if (moving) mv.normalize();
+    this.running = input.run && moving && !input.capture;
+    let speed = moving ? (this.running ? H.run : H.walk) : 0;
+    if (input.capture) speed *= 0.35;
+    if (this.lock > 0 && this.onGround && !this.dodgeT) speed *= 0.25;
+
+    // esquivar
+    if (input.dodge && this.dodgeCd <= 0 && this.onGround) {
+      this.dodgeT = 0.45; this.dodgeCd = H.dodgeCd + 0.45; this.dodgeDir = (moving ? mv.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
+      this.oneshot('Dodge_Forward', 0.45); this.game.audio.whoosh();
+    }
+    let vel;
+    if (this.dodgeT > 0) { this.dodgeT -= dt; vel = this.dodgeDir.clone().multiplyScalar(15); this.facing = Math.atan2(this.dodgeDir.x, this.dodgeDir.z); }
+    else vel = mv.multiplyScalar(speed);
+    if (this.knock) { vel.add(this.knock); this.knock.multiplyScalar(1 - dt * 6); if (this.knock.lengthSq() < 0.1) this.knock = null; }
+    this.speedNow = vel.length();
+
+    // salto
+    if (input.jump) {
+      if (this.onGround) { this.vy = H.jump; this.onGround = false; this.jumps = 1; this.oneshot('Jump_Full_Short', 0.1); this.game.audio.jump(); }
+      else if (H.doubleJump && this.jumps === 1) { this.vy = H.jump * 0.9; this.jumps = 2; this.game.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 14, { color: new THREE.Color('#bff6ff'), size: 0.4, spread: 0.8, vel: [0, -1, 0], velRand: 3, life: 0.5 }); this.game.audio.jump(); }
+    }
+    this.vy -= 26 * dt;
+    const next = this.pos.clone().addScaledVector(vel, dt);
+    // no entrar al mar profundo
+    if (height(next.x, next.z) < -1.6) { next.x = this.pos.x; next.z = this.pos.z; }
+    next.y = this.pos.y + this.vy * dt;
+    this.game.world.collide(next, 0.55);
+    const gy = Math.max(height(next.x, next.z), -1.2);
+    if (next.y <= gy) { next.y = gy; if (!this.onGround && this.vy < -12) this.game.audio.land(); this.vy = 0; this.onGround = true; this.jumps = 0; }
+    else if (next.y > gy + 0.3) this.onGround = false;
+    this.pos.copy(next);
+
+    // orientación: hacia donde se mueve, o hacia la cámara si captura/ataca
+    let targetFacing = this.facing;
+    if (input.capture || this.lock > 0.05 && this.current === this.actions.Spellcast_Shoot) targetFacing = this.aimFacing ?? this.yaw + Math.PI;
+    else if (moving) targetFacing = Math.atan2(vel.x, vel.z);
+    let d = targetFacing - this.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.facing += d * Math.min(1, dt * 12);
+
+    // animación base
+    if (!this.oneShot) {
+      if (input.capture) this.play('Spellcasting', 0.15);
+      else if (!this.onGround) this.play('Jump_Idle', 0.2);
+      else if (this.speedNow > H.walk + 0.5) this.play('Running_A');
+      else if (this.speedNow > 0.5) this.play('Walking_A');
+      else this.play('Idle');
+    }
+    if (this.current === this.actions.Running_A) this.current.setEffectiveTimeScale(this.speedNow / 10);
+    if (this.current === this.actions.Walking_A) this.current.setEffectiveTimeScale(this.speedNow / 5);
+    // polvo al correr
+    if (this.running && this.onGround && Math.random() < dt * 20) this.game.particles.emit(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), { color: new THREE.Color('#e8e0c8'), size: 0.5, spread: 0.6, vel: [0, 0.6, 0], life: 0.5 });
+    this.placeModel(dt);
+  }
+
+  placeModel() {
+    this.model.position.copy(this.pos);
+    this.model.rotation.y = this.facing;
+    this.model.visible = !(this.inv > 0 && Math.floor(this.inv * 20) % 2 === 0 && !this.dead);
+  }
+
+  updateCamera(camera, dt) {
+    const target = this.pos.clone().add(new THREE.Vector3(0, 2.1, 0));
+    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
+    const want = target.clone().add(off);
+    const gh = height(want.x, want.z) + 0.8;
+    if (want.y < gh) want.y = gh;
+    want.y = Math.max(want.y, 0.8);
+    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
+    this.camPos.lerp(want, 1 - Math.exp(-dt * 12));
+    camera.position.copy(this.camPos);
+    camera.lookAt(target);
+  }
+}
