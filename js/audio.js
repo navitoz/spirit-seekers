@@ -50,11 +50,13 @@ export class Audio {
   setNight(n) { if (this.amb) this.amb.gain.value = (0.03 + n * 0.02) * (this.duck ? 0.12 : 1); }
   toggle() { this.on = !this.on; if (this.master) this.master.gain.value = this.on ? 0.6 * (this.vols?.[0] ?? 0.8) : 0; return this.on; }
   chirp(delay = 0) { this.tone(1900, 0.09, 'sine', 0.07, 700, delay); this.tone(2300, 0.08, 'sine', 0.05, 500, delay + 0.1); }
-  papoias() { [880, 1175, 1318, 1568, 1760].forEach((f, i) => { this.tone(f, 0.12, 'triangle', 0.06, 300, i * 0.07); }); this.tone(660, 0.3, 'sine', 0.05, 600, 0.4); }
+  frutis() { [784, 988, 1175, 1319, 1568].forEach((f, i) => { this.tone(f, 0.1, 'square', 0.035, -200, i * 0.08); this.tone(f * 1.5, 0.08, 'sine', 0.03, 0, i * 0.08 + 0.04); }); this.noise(0.25, 0.05, 3000, 0.45); }
+  // canto de ballena: notas largas que se deslizan
+  whale(delay = 0, k = 1) { this.tone(330, 1.1 * k, 'sine', 0.07, 220, delay); this.tone(495, 0.9 * k, 'sine', 0.04, -150, delay + 0.35 * k); this.tone(165, 1.2 * k, 'triangle', 0.03, 60, delay); }
   dance() { [523, 659, 784, 659, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.05, 0, i * 0.09)); }
-  // música tranquila del mundo sakura: acordes suaves + campanitas en escala pentatónica con eco
-  sakuraStart() {
-    if (!this.ctx) return; this.sakuraStop(true);
+  // música tranquila del Jardín de las Luciérnagas: acordes suaves + campanitas en escala pentatónica con eco
+  gardenStart() {
+    if (!this.ctx) return; this.gardenStop(true);
     const c = this.ctx, t0 = c.currentTime + 0.1, out = c.createGain();
     out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(0.9, t0 + 2.5); out.connect(this.mus);
     const dl = c.createDelay(1); dl.delayTime.value = 0.42; const fb = c.createGain(); fb.gain.value = 0.38; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
@@ -84,7 +86,7 @@ export class Audio {
     }
     this.sak = { out, nodes };
   }
-  sakuraStop(now = false) {
+  gardenStop(now = false) {
     if (!this.sak || !this.ctx) return; const { out, nodes } = this.sak, t = this.ctx.currentTime; this.sak = null;
     out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), t); out.gain.exponentialRampToValueAtTime(0.0001, t + (now ? 0.05 : 2.5));
     setTimeout(() => { nodes.forEach(o => { try { o.stop(); } catch (e) { /* ya parado */ } }); out.disconnect(); }, now ? 100 : 2700);

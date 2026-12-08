@@ -155,7 +155,7 @@ export class Enemy {
       return;
     }
     if (this.state === 'spawn' && this.lock <= 0) this.state = 'idle';
-    // las papoias distraen a los monstruos: si hay una cerca, la persiguen a ella
+    // las frutitas de la Frutipandilla distraen a los monstruos: si hay una cerca, la persiguen a ella
     const PL = this.game.player, pl = this.game.commands?.decoy(this) || PL;
     const d = this.pos.distanceTo(pl.pos);
     const sight = (night > 0.5 ? 34 : 22) + (this.aggro ? 20 : 0);
@@ -247,7 +247,7 @@ export class Enemies {
     this.spawnT -= dt; this.capT = Math.max(0, (this.capT || 0) - dt);
     const alive = this.list.filter(e => e.state !== 'dead').length;
     const max = Math.round(night > 0.5 ? 11 : 5);
-    if (this.spawnT <= 0 && !g.cinematic && !g.commands?.sakuraOn && !g.dungeon?.active) {
+    if (this.spawnT <= 0 && !g.cinematic && !g.commands?.gardenOn && !g.dungeon?.active) {
       this.spawnT = night > 0.5 ? 4 : 8;
       if (alive < max) {
         for (let tries = 0; tries < 10; tries++) {

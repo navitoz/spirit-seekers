@@ -55,9 +55,9 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 ## Novedades — Bailes, chat secreto y monstruos
 - **Bailar (B)**: cada vez que pulsas cambia el baile (Fiesta, Brazos arriba, Giro mágico, Paso lateral).
 - **Chat de comandos (T)** — escribe y pulsa Enter:
-  - `/poderpollal` → un **pollito bebé azul gigante** te protege 15 s con una burbuja-escudo y aplasta a los monstruos (cada 60 s).
-  - `/papoialataque` → **Pipo, Mimi, Tuti, Lulu y Bobo**, 5 papoias diminutas que distraen a los monstruos y te defienden hasta caer (cada 45 s).
-  - `/13.07.24` → te lleva al **Rincón Sakura**: isla de cerezos en flor al atardecer con música tranquila, donde Navi y Valo están juntos. Te cura por completo y sube un nivel a todos tus espíritus. Dura 30 s (cada 10 min).
+  - `/nubiballena` → **Nubi, una ballena-nube gigante** flota a tu lado 15 s, te cubre con una burbuja-escudo y se lanza en picada sobre los monstruos (cada 60 s).
+  - `/frutipandilla` → **Fresi, Limo, Uvi, Mango y Kiwi**, cinco frutitas valientes que distraen a los monstruos y te defienden hasta caer (cada 45 s).
+  - `/luz.777` → código secreto que te lleva al **Jardín de las Luciérnagas**: una isla al anochecer con árboles de luna, luciérnagas, setas que brillan y linternas que suben al cielo. Te cura por completo y sube un nivel a tus espíritus (cada 10 min).
 - **Monstruos variados por zona**: hongos saltarines, pinchudos, babas rosas, murcielaguitos, diablillos, brujitos y máscaras tribales (atacan a distancia), sapos guerreros, duendes del garrote, orcos, fantasmas de noche y los jefes **Rey Hongo** y **Jefe Orco**.
 - **Ajustes** (P → Ajustes): sensibilidad del ratón, invertir eje, campo de visión, cambiar teclas, calidad (Baja/Media/Alta/Ultra), volumen y más.
 

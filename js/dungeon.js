@@ -562,7 +562,7 @@ export class Dungeon {
   enter() {
     const g = this.game, pl = g.player;
     if (!g.party.length) { g.ui.toast('Necesitas al menos <b>un espíritu</b> contigo para entrar a la cueva.'); g.audio.fail(); return; }
-    if (g.commands?.sakuraOn) return;
+    if (g.commands?.gardenOn) return;
     this.fade();
     if (!this.group) this.build();
     g.scene.add(this.group);

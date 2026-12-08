@@ -455,7 +455,7 @@ class Game {
 
   // ---------------- Espíritus salvajes ----------------
   updateWildSpawns(dt) {
-    if (this.commands?.sakuraOn || this.dungeon?.active) return;
+    if (this.commands?.gardenOn || this.dungeon?.active) return;
     this.wildT = (this.wildT || 0) - dt;
     const pl = this.player, night = this.world.night;
     for (const s of this.wild) if (s.pos.distanceTo(pl.pos) > 95 && !s.fixed) s.gone = true;
@@ -824,7 +824,7 @@ class Game {
 
     // zona
     const zn = zoneAt(this.player.pos.x, this.player.pos.z);
-    const zname = this.dungeon?.active ? this.dungeon.zoneName() : this.commands?.sakuraOn ? '🌸 Rincón Sakura · 13·07·24' : this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
+    const zname = this.dungeon?.active ? this.dungeon.zoneName() : this.commands?.gardenOn ? '✨ Jardín de las Luciérnagas' : this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
     if (zname !== this.lastZone) { this.lastZone = zname; $('zone').textContent = zname; }
 
     this.fx.update(dt, this.camera);

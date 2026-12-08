@@ -143,7 +143,7 @@ export class Player {
     this.vy -= 26 * dt;
     const next = this.pos.clone().addScaledVector(vel, dt);
     // no alejarse nadando de la isla
-    if (!this.game.commands?.sakuraOn && !this.game.dungeon?.active && Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
+    if (!this.game.commands?.gardenOn && !this.game.dungeon?.active && Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
     next.y = this.pos.y + this.vy * dt;
     this.game.world.collide(next, 0.55);
     this.game.dungeon?.constrain(next, this.pos);

@@ -281,7 +281,7 @@ export class Shop {
     const g = this.game, pl = g.player; this.t += dt; this.eatCd = Math.max(0, this.eatCd - dt);
     // Tito: respira, parpadea y saluda cuando te acercas
     const T = this.tito.userData, d = pl ? pl.pos.distanceTo(this.stallPos) : 99;
-    this.near = !!pl && d < 4.2 && !g.commands?.sakuraOn;
+    this.near = !!pl && d < 4.2 && !g.commands?.gardenOn;
     T.body.position.y = Math.abs(Math.sin(this.t * 2)) * 0.03; T.body.scale.y = 1 + Math.sin(this.t * 2) * 0.015;
     const wave = d < 7 ? Math.sin(this.t * 9) * 0.5 : 0;
     T.arms[0].rotation.z = d < 7 ? -2.4 + wave : -0.1 + Math.sin(this.t * 1.5) * 0.05; T.arms[1].rotation.z = 0.1;
