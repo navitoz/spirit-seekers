@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World, height, zoneAt, PLACES, ZONE_NAMES, CHEST_SPOTS } from './world.js';
 import { Particles } from './particles.js';
 import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW } from './spirits.js';
@@ -121,6 +122,22 @@ class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.6, 0.82);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    // gradación de color tipo cine: viñeta, saturación y un toque cálido
+    this.grade = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uNight: { value: 0 }, uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uNight, uTime; varying vec2 vUv;
+        void main(){ vec4 c = texture2D(tDiffuse, vUv);
+          float l = dot(c.rgb, vec3(0.299,0.587,0.114));
+          c.rgb = mix(vec3(l), c.rgb, 1.14);
+          c.rgb = mix(c.rgb, c.rgb*vec3(1.04,1.0,0.94), 1.0-uNight);
+          c.rgb = mix(c.rgb, c.rgb*vec3(0.92,0.96,1.12), uNight);
+          vec2 d = vUv-0.5; float v = smoothstep(0.85, 0.25, length(d*vec2(1.1,1.0)));
+          c.rgb *= mix(0.72, 1.0, v);
+          c.rgb += (fract(sin(dot(vUv*vec2(uTime,uTime*1.3), vec2(12.9898,78.233)))*43758.5453)-0.5)*0.018;
+          gl_FragColor = c; }`,
+    });
+    this.composer.addPass(this.grade);
     this.resize();
     $('loadbar').style.width = '100%';
     this.ui.show('loading', false);
@@ -633,7 +650,8 @@ class Game {
 
   render() {
     if (this.quality === 'alta' && this.composer) {
-      this.bloom.strength = 0.45 + this.world.night * 0.5;
+      this.bloom.strength = 0.42 + this.world.night * 0.45;
+      this.grade.uniforms.uNight.value = this.world.night; this.grade.uniforms.uTime.value = (performance.now() % 10000) / 1000 + 1;
       this.composer.render();
     } else this.renderer.render(this.scene, this.camera);
   }
@@ -644,6 +662,6 @@ try { game = new Game(); } catch (err) {
   $('loadtxt').textContent = 'Tu navegador no pudo iniciar los gráficos 3D (WebGL). Prueba en Chrome o Edge actualizados y con la aceleración por hardware activada.';
 }
 if (game) {
-  window.__game = game; game.Spirit = Spirit;
+  window.__game = game; game.Spirit = Spirit; game.height = height;
   game.load().catch(err => { console.error(err); $('loadtxt').textContent = 'No se pudo cargar el juego: ' + err.message; });
 }

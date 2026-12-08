@@ -175,12 +175,32 @@ export class Player {
   updateCamera(camera, dt) {
     const target = this.pos.clone().add(new THREE.Vector3(0, 2.1, 0));
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
-    const want = target.clone().add(off);
+    let want = target.clone().add(off);
+    // la cámara no se mete dentro de los árboles: se acerca al jugador si algo tapa la vista
+    const trees = this.game.world?.treeSpots;
+    if (trees) {
+      const near = [];
+      for (const t of trees) { const dx = t.x - target.x, dz = t.z - target.z; if (dx * dx + dz * dz < (this.dist + 5) ** 2) near.push(t); }
+      if (near.length) {
+        let hitT = 1; const v = new THREE.Vector3();
+        for (let k = 1; k <= 20 && hitT === 1; k++) {
+          const tt = k / 20; v.copy(target).lerp(want, tt);
+          for (const t of near) {
+            const dx = v.x - t.x, dz = v.z - t.z, hd = dx * dx + dz * dz;
+            const cy = t.y + 4.4 * t.s, cr = (t.kind === 'pine' ? 2.0 : 2.5) * t.s;
+            const dy = v.y - cy;
+            if (hd + dy * dy * (t.kind === 'pine' ? 0.35 : 1) < cr * cr || (hd < (0.75 * t.s) ** 2 && v.y < cy)) { hitT = Math.max(0.12, tt - 0.07); break; }
+          }
+        }
+        if (hitT < 1) want = target.clone().lerp(want, hitT);
+        this.camBlocked = hitT < 1;
+      }
+    }
     const gh = height(want.x, want.z) + 0.8;
     if (want.y < gh) want.y = gh;
     want.y = Math.max(want.y, 0.8);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
-    this.camPos.lerp(want, 1 - Math.exp(-dt * 12));
+    this.camPos.lerp(want, 1 - Math.exp(-dt * (this.camBlocked ? 30 : 12)));
     camera.position.copy(this.camPos);
     camera.lookAt(target);
   }
