@@ -61,3 +61,25 @@ export class Particles {
     a.position.needsUpdate = a.color.needsUpdate = a.size.needsUpdate = a.alpha.needsUpdate = true;
   }
 }
+
+// Iconos que los espíritus muestran sobre la cabeza (corazón, Zzz, !, nota, ?)
+const emoteTex = {};
+export function emoteTexture(kind) {
+  if (emoteTex[kind]) return emoteTex[kind];
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const outlineText = (t, col, size) => { g.font = `bold ${size}px sans-serif`; g.lineWidth = 12; g.strokeStyle = 'rgba(20,20,40,0.85)'; g.strokeText(t, 64, 68); g.fillStyle = col; g.fillText(t, 64, 68); };
+  if (kind === 'heart') {
+    g.beginPath(); g.moveTo(64, 108);
+    g.bezierCurveTo(10, 70, 14, 22, 46, 22); g.bezierCurveTo(58, 22, 64, 32, 64, 40);
+    g.bezierCurveTo(64, 32, 70, 22, 82, 22); g.bezierCurveTo(114, 22, 118, 70, 64, 108); g.closePath();
+    g.lineWidth = 10; g.strokeStyle = 'rgba(60,10,30,0.8)'; g.stroke(); g.fillStyle = '#ff5c8a'; g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(44, 42, 10, 7, -0.6, 0, 6.3); g.fill();
+  } else if (kind === 'zzz') outlineText('Zz', '#cfe0ff', 74);
+  else if (kind === 'alert') outlineText('!', '#ffd84a', 100);
+  else if (kind === 'note') outlineText('♪', '#9ff7ff', 96);
+  else if (kind === 'question') outlineText('?', '#ffffff', 96);
+  else if (kind === 'sparkle') { g.fillStyle = '#fff3a8'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = i % 2 ? 16 : 52; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; emoteTex[kind] = t; return t;
+}

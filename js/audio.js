@@ -47,5 +47,6 @@ export class Audio {
   fail() { this.tone(300, 0.3, 'triangle', 0.07, -150); }
   chest() { [392, 523, 659, 784, 988, 1318].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.08, 0, i * 0.09)); }
   levelUp() { [659, 784, 988].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.08, 0, i * 0.07)); }
+  pop() { this.tone(260, 0.18, 'triangle', 0.08, 500); this.noise(0.15, 0.1, 400); }
   death() { this.tone(220, 1.2, 'sawtooth', 0.06, -150); }
 }

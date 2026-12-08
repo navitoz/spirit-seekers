@@ -1,6 +1,6 @@
 // Espíritus: datos de especies, constructor de modelos procedurales y comportamiento.
 import * as THREE from 'three';
-import { glowTexture } from './particles.js';
+import { glowTexture, emoteTexture } from './particles.js';
 import { height, zoneAt, PLACES } from './world.js';
 
 export const TYPES = {
@@ -44,25 +44,40 @@ export const STAGE_NAMES = ['', ' II', ' III'];
 const geoCache = {};
 const G = (k, f) => geoCache[k] || (geoCache[k] = f());
 
+// Brillo compartido de todos los espíritus: se sube de noche desde el bucle principal.
+export const SPIRIT_GLOW = { uGlow: { value: 0.12 }, uRim: { value: 0.9 } };
+let RIM = new THREE.Color('#ffffff');
+
 function mat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.55, metalness: 0, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 1, transparent: !!opts.opacity, opacity: opts.opacity ?? 1, flatShading: !!opts.flat });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.5, metalness: 0, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 1, transparent: !!opts.opacity, opacity: opts.opacity ?? 1, flatShading: !!opts.flat });
+  if (!opts.noGlow) {
+    const rc = RIM.clone();
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uGlow = SPIRIT_GLOW.uGlow; sh.uniforms.uRim = SPIRIT_GLOW.uRim; sh.uniforms.uRimColor = { value: rc };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlow; uniform float uRim; uniform vec3 uRimColor;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float fres = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
+          totalEmissiveRadiance += diffuseColor.rgb * uGlow + uRimColor * fres * uRim;`);
+    };
+    m.customProgramCacheKey = () => 'spirit-glow';
+  }
+  return m;
 }
 
-function addEyes(g, y, z, spread, size, pupilColor = 0x1a1a2a) {
-  const white = mat(0xffffff, { rough: 0.2 }), black = mat(pupilColor, { rough: 0.1 }), shine = mat(0xffffff, { emissive: 0xffffff, ei: 1.5 });
+function addEyes(g, y, z, spread, size, pupilColor = 0x1a1a2a, parts) {
+  const white = mat(0xffffff, { rough: 0.2, noGlow: true }), black = mat(pupilColor, { rough: 0.1, noGlow: true }), shine = mat(0xffffff, { emissive: 0xffffff, ei: 1.5, noGlow: true });
+  const sph = G('eye', () => new THREE.SphereGeometry(1, 16, 12));
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 16, 12)), white);
-    e.scale.set(size, size * 1.15, size * 0.7); e.position.set(s * spread, y, z);
-    const p = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 16, 12)), black);
-    p.scale.set(size * 0.62, size * 0.78, size * 0.45); p.position.set(s * spread, y - size * 0.05, z + size * 0.35);
-    const h = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 16, 12)), shine);
-    h.scale.setScalar(size * 0.2); h.position.set(s * spread + size * 0.18, y + size * 0.25, z + size * 0.65);
-    g.add(e, p, h);
+    const eye = new THREE.Group(); eye.position.set(s * spread, y, z);
+    const e = new THREE.Mesh(sph, white); e.scale.set(size, size * 1.15, size * 0.7);
+    const p = new THREE.Mesh(sph, black); p.scale.set(size * 0.62, size * 0.78, size * 0.45); p.position.set(0, -size * 0.05, size * 0.35);
+    const h = new THREE.Mesh(sph, shine); h.scale.setScalar(size * 0.2); h.position.set(size * 0.18, size * 0.25, size * 0.65);
+    eye.add(e, p, h); g.add(eye); parts && parts.eyes.push(eye);
   }
-  // mejillas
-  const blush = mat(0xff7a9a, { opacity: 0.55, rough: 0.9 });
+  const blush = mat(0xff7a9a, { opacity: 0.55, rough: 0.9, noGlow: true });
   for (const s of [-1, 1]) {
-    const b = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 16, 12)), blush);
+    const b = new THREE.Mesh(sph, blush);
     b.scale.set(size * 0.45, size * 0.25, size * 0.1); b.position.set(s * (spread + size * 0.75), y - size * 1.05, z - size * 0.1);
     g.add(b);
   }
@@ -74,16 +89,17 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
   const T = TYPES[sp.type];
   let bodyC = new THREE.Color(sp.body), bellyC = new THREE.Color(sp.belly), accC = new THREE.Color(sp.accent);
   if (shiny) { bodyC.offsetHSL(0.45, 0.05, 0.05); accC = new THREE.Color('#ffe066'); }
+  RIM = new THREE.Color(shiny ? '#ffe27a' : T.glow);
   const bm = mat(bodyC), bl = mat(bellyC), am = mat(accC, { emissive: accC, ei: 0.35 });
   const glowM = mat(new THREE.Color(T.glow), { emissive: new THREE.Color(T.color), ei: 2.2 });
-  const parts = { flaps: [], tails: [], tentacles: [], glows: [glowM] };
+  const parts = { flaps: [], tails: [], tentacles: [], glows: [glowM], eyes: [] };
   const sph = G('sph', () => new THREE.SphereGeometry(1, 24, 18));
 
   if (sp.form === 'salamander') {
     const b = new THREE.Mesh(sph, bm); b.scale.set(0.55, 0.42, 0.8); b.position.y = 0.5; body.add(b);
     const be = new THREE.Mesh(sph, bl); be.scale.set(0.44, 0.3, 0.66); be.position.set(0, 0.42, 0.06); body.add(be);
     const head = new THREE.Mesh(sph, bm); head.scale.set(0.55, 0.48, 0.5); head.position.set(0, 0.85, 0.62); body.add(head);
-    addEyes(body, 0.95, 1.02, 0.22, 0.14);
+    addEyes(body, 0.95, 1.02, 0.22, 0.14, 0x1a1a2a, parts);
     for (const [x, z] of [[-0.42, 0.4], [0.42, 0.4], [-0.42, -0.4], [0.42, -0.4]]) {
       const l = new THREE.Mesh(sph, bm); l.scale.set(0.14, 0.2, 0.16); l.position.set(x, 0.18, z); body.add(l);
     }
@@ -102,7 +118,7 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
     const dome = new THREE.Mesh(G('dome', () => new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62)), dm);
     dome.scale.set(0.7, 0.65, 0.7); dome.position.y = 1.0; body.add(dome);
     const inner = new THREE.Mesh(sph, bl); inner.scale.set(0.45, 0.38, 0.45); inner.position.y = 1.05; body.add(inner);
-    addEyes(body, 1.12, 0.4, 0.2, 0.13);
+    addEyes(body, 1.12, 0.4, 0.2, 0.13, 0x1a1a2a, parts);
     for (let i = 0; i < 7; i++) {
       const a = i / 7 * Math.PI * 2;
       const t = new THREE.Group(); t.position.set(Math.cos(a) * 0.4, 0.75, Math.sin(a) * 0.4);
@@ -117,10 +133,10 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
       s.position.set(Math.cos(a) * 0.55, 1.35 + (i % 2) * 0.1, Math.sin(a) * 0.55 - 0.1); body.add(s);
     }
   } else if (sp.form === 'mossball') {
-    const b = new THREE.Mesh(G('moss', () => { const g = new THREE.IcosahedronGeometry(1, 3); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); v.multiplyScalar(1 + Math.sin(v.x * 9) * Math.sin(v.y * 8) * Math.sin(v.z * 7) * 0.06); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; }), bm);
+    const b = new THREE.Mesh(G('moss', () => { const g = new THREE.SphereGeometry(1, 40, 28); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); v.multiplyScalar(1 + Math.sin(v.x * 9) * Math.sin(v.y * 8) * Math.sin(v.z * 7) * 0.06); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; }), bm);
     b.scale.set(0.62, 0.58, 0.6); b.position.y = 0.62; body.add(b);
     const face = new THREE.Mesh(sph, bl); face.scale.set(0.4, 0.32, 0.2); face.position.set(0, 0.58, 0.44); body.add(face);
-    addEyes(body, 0.68, 0.52, 0.17, 0.12);
+    addEyes(body, 0.68, 0.52, 0.17, 0.12, 0x1a1a2a, parts);
     for (const s of [-1, 1]) {
       const leaf = new THREE.Mesh(G('leaf', () => { const g = new THREE.SphereGeometry(1, 12, 8); g.scale(0.18, 0.05, 0.45); g.translate(0, 0, 0.4); return g; }), am);
       leaf.position.set(s * 0.45, 1.0, 0); leaf.rotation.set(-0.9, s * 0.9, 0); body.add(leaf); parts.flaps.push(leaf);
@@ -134,7 +150,7 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
     const shell = new THREE.Mesh(G('shell', () => new THREE.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), mat(bodyC, { flat: true, rough: 0.8 }));
     shell.scale.set(0.68, 0.62, 0.78); shell.position.y = 0.42; body.add(shell);
     const head = new THREE.Mesh(sph, bl); head.scale.set(0.36, 0.33, 0.36); head.position.set(0, 0.55, 0.7); body.add(head);
-    addEyes(body, 0.62, 0.95, 0.15, 0.1);
+    addEyes(body, 0.62, 0.95, 0.15, 0.1, 0x1a1a2a, parts);
     const ears = mat(bodyC);
     for (const s of [-1, 1]) { const e = new THREE.Mesh(sph, ears); e.scale.set(0.08, 0.16, 0.05); e.position.set(s * 0.2, 0.88, 0.62); e.rotation.z = s * -0.4; body.add(e); }
     for (const [x, z] of [[-0.38, 0.35], [0.38, 0.35], [-0.38, -0.35], [0.38, -0.35]]) { const l = new THREE.Mesh(sph, bl); l.scale.set(0.15, 0.17, 0.15); l.position.set(x, 0.14, z); body.add(l); }
@@ -147,7 +163,7 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
   } else if (sp.form === 'bird') {
     const b = new THREE.Mesh(sph, bm); b.scale.set(0.55, 0.55, 0.55); b.position.y = 0.9; body.add(b);
     const be = new THREE.Mesh(sph, bl); be.scale.set(0.42, 0.42, 0.3); be.position.set(0, 0.82, 0.3); body.add(be);
-    addEyes(body, 1.02, 0.43, 0.18, 0.13);
+    addEyes(body, 1.02, 0.43, 0.18, 0.13, 0x1a1a2a, parts);
     const beak = new THREE.Mesh(G('beak', () => new THREE.ConeGeometry(0.08, 0.2, 8)), mat('#ffb84a'));
     beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.9, 0.58); body.add(beak);
     for (const s of [-1, 1]) {
@@ -205,6 +221,10 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
 // Instancia de espíritu en el mundo
 // ------------------------------------------------------------------
 let uid = 1;
+const UP = new THREE.Vector3(0, 1, 0);
+const vineMat = new THREE.MeshStandardMaterial({ color: 0x5f9a3a, roughness: 0.8 });
+const vineGeo = new THREE.CylinderGeometry(0.06, 0.07, 1, 6).translate(0, -0.5, 0);
+
 export class Spirit {
   constructor(game, speciesId, opts = {}) {
     this.game = game;
@@ -212,13 +232,18 @@ export class Spirit {
     this.speciesId = speciesId; this.sp = SPECIES[speciesId];
     this.level = opts.level || 1; this.stage = opts.stage || 0; this.shiny = !!opts.shiny;
     this.friend = opts.friend || 0; this.xp = opts.xp || 0;
-    this.state = opts.state || 'wild';    // wild | party | capturing | gone
+    this.state = opts.state || 'wild';    // wild | party | reserve | gone
     this.model = buildSpiritModel(this.sp, this.stage, this.shiny);
-    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vy = 0; this.yOff = 0;
     this.home = opts.home ? opts.home.clone() : new THREE.Vector3();
     this.target = new THREE.Vector3(); this.wait = Math.random() * 3; this.t = Math.random() * 100;
-    this.cool = 1 + Math.random(); this.flee = 0; this.captureP = 0; this.heading = Math.random() * 6.28;
+    this.cool = 1 + Math.random(); this.flee = 0; this.heading = Math.random() * 6.28;
     this.floaty = this.sp.form === 'jelly' || this.sp.form === 'bird';
+    this.activity = 'wander'; this.actT = 0; this.blinkT = 1 + Math.random() * 3; this.emoteCd = 2 + Math.random() * 3;
+    // icono sobre la cabeza
+    this.emote = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+    this.emote.visible = false; this.emote.renderOrder = 20; this.emote.position.y = this.sp.form === 'jelly' ? 2.3 : 2.0;
+    this.model.add(this.emote); this.emoteT = 0;
     if (opts.pos) this.setPos(opts.pos);
     game.scene.add(this.model);
   }
@@ -229,31 +254,104 @@ export class Spirit {
 
   setPos(p) { this.pos.copy(p); this.pos.y = Math.max(height(p.x, p.z), 0.2); this.model.position.copy(this.pos); }
 
+  say(kind, dur = 1.6) {
+    this.emote.material.map = emoteTexture(kind); this.emote.material.needsUpdate = true;
+    this.emote.visible = true; this.emoteT = dur; this.emoteDur = dur;
+  }
+
+  // ---------- Qué está haciendo en su mundo ----------
+  initActivity(night) {
+    const g = this.game, w = g.world, sp = this.sp, r = Math.random();
+    const h = height(this.pos.x, this.pos.z);
+    if (sp.form === 'jelly' && h < 0.3) return this.setActivity('float');
+    if (sp.form === 'bird' && r < 0.5) return this.setActivity('fly');
+    if ((sp.form === 'mossball' || sp.form === 'bird') && r < 0.75) {
+      const tree = w.nearestTree(this.pos, 26);
+      if (tree) return this.setActivity('hang', { tree });
+    }
+    if (sp.form === 'shell' && r < 0.55) return this.setActivity('buried');
+    if (night > 0.5 && sp.rarity === 'comun' && Math.random() < 0.4) return this.setActivity('sleep');
+    if (sp.type === 'planta' && Math.random() < 0.5) return this.setActivity('sniff');
+    if (sp.form === 'salamander' && Math.random() < 0.3) return this.setActivity('buried');
+    if (Math.random() < 0.18) return this.setActivity('sleep');
+    return this.setActivity('wander');
+  }
+
+  setActivity(a, o = {}) {
+    const prev = this.activity;
+    this.activity = a; this.actT = 0; this.yOff = 0;
+    if (prev === 'hang' && a !== 'hang' && this.vine) { this.game.scene.remove(this.vine); this.vine = null; }
+    if (a === 'hang') {
+      const t = o.tree, ang = Math.random() * 6.28, off = 1.85 * t.s;
+      this.anchor = new THREE.Vector3(t.x + Math.cos(ang) * off, t.y + t.crown + 0.4, t.z + Math.sin(ang) * off);
+      this.vineLen = 1.4 + Math.random() * 0.8;
+      this.vine = new THREE.Mesh(vineGeo, vineMat); this.vine.castShadow = true; this.game.scene.add(this.vine);
+      this.pos.set(this.anchor.x, this.anchor.y - this.vineLen, this.anchor.z); this.home.copy(this.pos).setY(0);
+    }
+    if (a === 'fly') { this.anchor = this.pos.clone(); this.flyR = 5 + Math.random() * 6; this.flyH = 6 + Math.random() * 6; this.flyDir = Math.random() < 0.5 ? 1 : -1; }
+    if (a === 'buried') { this.yOff = -0.75 * this.model.userData.scale; }
+    if (a === 'play') { this.anchor = o.center.clone(); this.phase = o.phase || 0; this.flyDir = 1; }
+    if (a === 'sniff') { this.flower = this.game.world.nearestFlower(this.pos, 14); if (!this.flower) this.activity = 'wander'; }
+  }
+
+  wake(kind = 'alert') {
+    if (this.activity === 'buried') { this.setActivity('pop'); this.vy = 7.5; this.yOff = -0.75 * this.model.userData.scale; this.say(kind); this.dirtBurst(); this.game.audio?.pop?.(); return; }
+    if (this.activity === 'hang') { this.setActivity('fall'); this.say(kind); return; }
+    if (this.activity === 'sleep' || this.activity === 'sniff' || this.activity === 'play') { this.setActivity('wander'); this.say(kind); return; }
+    if (this.activity === 'fly') { this.setActivity('hover'); return; }
+  }
+
+  dirtBurst() {
+    this.game.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 22, { color: new THREE.Color(this.sp.type === 'fuego' ? '#ff9a4a' : '#c9a36a'), size: 0.45, spread: 0.6, vel: [0, 4, 0], velRand: 5, grav: 12, life: 0.9 });
+  }
+
   update(dt, night) {
-    this.t += dt;
-    const ud = this.model.userData, b = ud.body, P = ud.parts;
-    const g = this.game;
-    // animaciones idle
-    const bob = this.floaty ? Math.sin(this.t * 2.2) * 0.18 + 0.5 : Math.abs(Math.sin(this.t * (this.vel.lengthSq() > 0.5 ? 9 : 2.5))) * (this.vel.lengthSq() > 0.5 ? 0.18 : 0.04);
+    this.t += dt; this.actT += dt;
+    const ud = this.model.userData, b = ud.body, P = ud.parts, g = this.game;
+    const moving = this.vel.lengthSq() > 0.5;
+    const act = this.state === 'wild' ? this.activity : 'party';
+    // cuerpo: rebote, respiración y gestos según la actividad
+    let bob;
+    if (act === 'sleep') bob = 0;
+    else if (act === 'fly' || act === 'hover' || this.floaty) bob = Math.sin(this.t * 2.2) * 0.18 + 0.5;
+    else if (act === 'play') bob = Math.abs(Math.sin(this.t * 6 + (this.phase || 0))) * 0.55;
+    else bob = Math.abs(Math.sin(this.t * (moving ? 9 : 2.5))) * (moving ? 0.18 : 0.04);
+    if (act === 'hang') bob = 0;
     b.position.y = bob;
-    b.scale.set(1 + Math.sin(this.t * 3) * 0.025, 1 - Math.sin(this.t * 3) * 0.025, 1);
-    for (const f of P.flaps) f.rotation.z = Math.sin(this.t * (this.sp.form === 'bird' ? 14 : 4)) * (this.sp.form === 'bird' ? 0.6 : 0.15) * Math.sign(f.position.x || 1);
-    for (const tl of P.tails) tl.rotation.y = Math.sin(this.t * 4) * 0.4;
+    const breathe = act === 'sleep' ? Math.sin(this.t * 1.5) * 0.05 : Math.sin(this.t * 3) * 0.025;
+    b.scale.set(1 + breathe, (act === 'sleep' ? 0.86 : 1) - breathe, 1);
+    b.rotation.z = act === 'hang' ? Math.sin(this.t * 1.6) * 0.12 : act === 'sleep' ? 0.25 : 0;
+    b.rotation.x = act === 'sniff' && this.sniffing ? 0.35 + Math.sin(this.t * 8) * 0.05 : 0;
+    const flapSpeed = this.sp.form === 'bird' ? (act === 'fly' || act === 'hover' ? 18 : 10) : 4;
+    for (const f of P.flaps) f.rotation.z = Math.sin(this.t * flapSpeed) * (this.sp.form === 'bird' ? 0.7 : 0.15) * Math.sign(f.position.x || 1);
+    for (const tl of P.tails) tl.rotation.y = Math.sin(this.t * (act === 'play' ? 9 : 4)) * 0.4;
     P.tentacles.forEach((tn, i) => { tn.rotation.x = Math.sin(this.t * 3 + i) * 0.25; tn.rotation.z = Math.cos(this.t * 2.5 + i) * 0.2; });
     if (P.crown) P.crown.rotation.y += dt * 0.8;
-    // aura más fuerte de noche
+    // parpadeo (y ojos cerrados al dormir)
+    this.blinkT -= dt; if (this.blinkT < -0.12) this.blinkT = 1.5 + Math.random() * 3.5;
+    const eyeY = act === 'sleep' ? 0.12 : this.blinkT < 0 ? 0.15 : 1;
+    for (const e of P.eyes) e.scale.y += (eyeY - e.scale.y) * Math.min(1, dt * 30);
+    // icono
+    if (this.emoteT > 0) {
+      this.emoteT -= dt; const k = 1 - this.emoteT / this.emoteDur;
+      const pop = Math.min(1, k * 6); this.emote.scale.setScalar(0.9 * pop * (1 + Math.sin(this.t * 6) * 0.05));
+      this.emote.position.y = (this.sp.form === 'jelly' ? 2.3 : 2.0) + k * 0.4;
+      this.emote.material.opacity = Math.min(1, this.emoteT * 3);
+      if (this.emoteT <= 0) this.emote.visible = false;
+    }
+    // brillo: siempre visible de día, mucho más de noche
     const pulse = 0.85 + Math.sin(this.t * 3) * 0.15;
-    ud.aura.material.opacity = (0.12 + night * 0.75) * pulse * (this.state === 'capturing' ? 1.6 : 1);
-    ud.aura.scale.setScalar((2.6 + night * 1.6) * pulse);
-    ud.glowM.emissiveIntensity = 1.4 + night * 2.5;
-    ud.ring.material.opacity = this.state === 'wild' && this.sp.rarity !== 'comun' ? 0.25 + night * 0.35 : 0;
+    ud.aura.material.opacity = (0.42 + night * 0.58) * pulse * (g.capture && g.capture.spirit === this ? 1.5 : 1) * (act === 'buried' ? 0.5 : 1);
+    ud.aura.scale.setScalar((2.9 + night * 1.8) * pulse);
+    ud.glowM.emissiveIntensity = 2 + night * 3;
+    ud.ring.material.opacity = this.state === 'wild' && this.sp.rarity !== 'comun' ? 0.3 + night * 0.4 : 0;
 
     // partículas del tipo
     this.emitT = (this.emitT || 0) - dt;
-    const rate = (this.state === 'party' ? 0.09 : 0.16) / (0.6 + night);
+    const rate = (this.state === 'party' ? 0.08 : 0.13) / (0.7 + night);
     if (this.emitT <= 0 && (!g.player || this.pos.distanceToSquared(g.player.pos) < 70 * 70)) {
-      this.emitT = rate; this.emitTypeParticle();
-      if (this.shiny && Math.random() < 0.5) g.particles.emit(this.pos.clone().add(new THREE.Vector3(0, 1.2 * ud.scale, 0)), { color: new THREE.Color('#ffe27a'), size: 0.25, spread: 1.4, vel: [0, 0.4, 0], life: 0.8 });
+      this.emitT = rate; if (act !== 'buried' || Math.random() < 0.3) this.emitTypeParticle();
+      if (Math.random() < 0.35 + night * 0.4) g.particles.emit(this.pos.clone().add(new THREE.Vector3(0, (0.8 + this.yOff) * ud.scale + 0.4, 0)), { color: new THREE.Color(this.shiny ? '#ffe27a' : this.type.glow), size: 0.18 * ud.scale + 0.08, spread: 1.6 * ud.scale, vel: [0, 0.35, 0], velRand: 0.3, life: 1.4 });
     }
 
     if (this.state === 'wild') this.updateWild(dt, night);
@@ -263,7 +361,13 @@ export class Spirit {
     if (this.vel.lengthSq() > 0.05) this.heading = Math.atan2(this.vel.x, this.vel.z);
     const cur = this.model.rotation.y; let d = this.heading - cur; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.model.rotation.y = cur + d * Math.min(1, dt * 8);
-    this.model.position.copy(this.pos);
+    this.model.position.copy(this.pos); this.model.position.y += this.yOff;
+    if (this.vine) {
+      const top = this.pos.clone().add(new THREE.Vector3(0, 1.25 * ud.scale, 0));
+      const dir = this.anchor.clone().sub(top); const len = dir.length();
+      this.vine.position.copy(this.anchor); this.vine.scale.set(1, len, 1);
+      this.vine.quaternion.setFromUnitVectors(UP, dir.normalize());
+    }
   }
 
   emitTypeParticle() {
@@ -282,11 +386,108 @@ export class Spirit {
     }
   }
 
+  lookAt(p) { this.heading = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); }
+
   updateWild(dt, night) {
     const g = this.game, pl = g.player;
     const dPl = pl ? this.pos.distanceTo(pl.pos) : 999;
-    // los raros se asustan si corres cerca
-    if (pl && this.sp.rarity !== 'comun' && dPl < 9 && pl.running) this.flee = 2.5;
+    const held = g.capture && g.capture.spirit === this;
+    const shy = this.sp.rarity !== 'comun';
+    // reacciones al jugador
+    if (pl && !held) {
+      const loud = pl.running ? 9 : 4.5;
+      if (['sleep', 'buried', 'hang'].includes(this.activity) && dPl < loud * (shy ? 1.4 : 1)) this.wake(shy ? 'alert' : 'question');
+      if (shy && dPl < 9 && pl.running && this.activity === 'wander' && this.flee <= 0) { this.flee = 2.5; this.say('alert', 1.2); }
+    }
+    if (held && ['sleep', 'buried', 'fly', 'sniff', 'play'].includes(this.activity)) this.wake('alert');
+    this.emoteCd -= dt;
+
+    const a = this.activity;
+    if (a === 'hang') {
+      const sw = Math.sin(this.t * 1.3 + this.anchor.x) * 0.5;
+      this.pos.set(this.anchor.x + sw, this.anchor.y - this.vineLen, this.anchor.z + Math.cos(this.t * 0.9) * 0.2);
+      this.vel.set(0, 0, 0);
+      if (pl && dPl < 14) this.lookAt(pl.pos);
+      if (this.emoteCd <= 0 && dPl < 14) { this.emoteCd = 5 + Math.random() * 5; this.say(Math.random() < 0.5 ? 'note' : 'heart'); }
+      return;
+    }
+    if (a === 'fall') {
+      this.vy -= 22 * dt; this.pos.y += this.vy * dt;
+      const gy = Math.max(height(this.pos.x, this.pos.z), 0.2);
+      if (this.pos.y <= gy) { this.pos.y = gy; this.vy = 0; this.dirtBurst(); this.setActivity('wander'); if (shy) this.flee = 2.5; }
+      return;
+    }
+    if (a === 'pop') {
+      this.vy -= 22 * dt; this.pos.y += this.vy * dt; this.yOff = Math.min(0, this.yOff + dt * 3);
+      const gy = Math.max(height(this.pos.x, this.pos.z), 0.2);
+      if (this.pos.y <= gy && this.vy < 0) { this.pos.y = gy; this.vy = 0; this.setActivity('wander'); if (shy) this.flee = 2.5; }
+      return;
+    }
+    if (a === 'buried') {
+      this.vel.set(0, 0, 0); this.pos.y = height(this.pos.x, this.pos.z);
+      this.heading += Math.sin(this.t * 0.7) * dt * 0.8;
+      if (Math.random() < dt * 0.8) this.game.particles.emit(this.pos.clone().add(new THREE.Vector3(0, 0.15, 0)), { color: new THREE.Color('#c9a36a'), size: 0.3, spread: 0.8, vel: [0, 0.8, 0], grav: 2, life: 0.8 });
+      return;
+    }
+    if (a === 'sleep') {
+      this.vel.multiplyScalar(0.8);
+      if (this.emoteCd <= 0) { this.emoteCd = 2.8; this.say('zzz', 2.4); }
+      if (night < 0.3 && this.actT > 40 && Math.random() < dt * 0.05) this.setActivity('wander');
+      return;
+    }
+    if (a === 'fly' || a === 'hover') {
+      if (a === 'fly') {
+        const ang = this.t * 0.45 * this.flyDir + (this.anchor.x % 6);
+        const want = new THREE.Vector3(this.anchor.x + Math.cos(ang) * this.flyR, height(this.anchor.x, this.anchor.z) + this.flyH + Math.sin(this.t * 0.6) * 2.5, this.anchor.z + Math.sin(ang) * this.flyR);
+        this.vel.copy(want).sub(this.pos).multiplyScalar(2);
+        this.pos.addScaledVector(this.vel, dt);
+        if (this.actT > 25 && Math.random() < dt * 0.1) this.setActivity('land');
+      } else { this.vel.multiplyScalar(0.9); if (!held && this.actT > 3) this.setActivity('fly'); }
+      return;
+    }
+    if (a === 'land') {
+      const gy = Math.max(height(this.pos.x, this.pos.z), 0.2);
+      this.pos.y = Math.max(gy, this.pos.y - dt * 4); this.vel.set(0, 0, 0);
+      if (this.pos.y <= gy + 0.01 && this.actT > 8) this.setActivity('fly');
+      return;
+    }
+    if (a === 'float') {
+      this.wait -= dt;
+      if (this.wait <= 0) { this.wait = 3 + Math.random() * 5; const an = Math.random() * 6.28; this.target.set(this.home.x + Math.cos(an) * 8, 0, this.home.z + Math.sin(an) * 8); if (height(this.target.x, this.target.z) > 0.2) this.target.copy(this.home); }
+      const to = this.target.clone().sub(this.pos).setY(0);
+      if (to.length() > 0.5) this.vel.lerp(to.normalize().multiplyScalar(1.2), dt * 2); else this.vel.multiplyScalar(1 - dt * 2);
+      this.pos.addScaledVector(this.vel, dt);
+      this.vy -= 18 * dt; this.yOff = Math.max(0, this.yOff + this.vy * dt);
+      if (this.yOff <= 0 && this.vy < 0) { if (this.vy < -4) this.splash(); this.vy = 0; }
+      if (this.yOff === 0 && Math.random() < dt * 0.12) this.vy = 6;
+      this.pos.y = Math.max(height(this.pos.x, this.pos.z), 0.05);
+      return;
+    }
+    if (a === 'play') {
+      this.anchor.y = 0;
+      const ang = this.t * 1.8 * this.flyDir + this.phase;
+      const want = new THREE.Vector3(this.anchor.x + Math.cos(ang) * 2.6, 0, this.anchor.z + Math.sin(ang) * 2.6);
+      this.vel.copy(want).sub(this.pos).setY(0).multiplyScalar(3);
+      this.pos.addScaledVector(this.vel, dt); this.pos.y = Math.max(height(this.pos.x, this.pos.z), 0.2);
+      if (Math.random() < dt * 0.15) this.flyDir *= -1;
+      if (this.emoteCd <= 0) { this.emoteCd = 3 + Math.random() * 4; this.say(Math.random() < 0.6 ? 'note' : 'heart'); }
+      return;
+    }
+    if (a === 'sniff') {
+      const f = this.flower; const to = new THREE.Vector3(f.x - this.pos.x, 0, f.z - this.pos.z);
+      this.sniffing = to.length() < 0.9;
+      if (!this.sniffing) { this.vel.lerp(to.normalize().multiplyScalar(1.6), dt * 3); this.pos.addScaledVector(this.vel, dt); }
+      else {
+        this.vel.multiplyScalar(0.8); this.heading = Math.atan2(f.x - this.pos.x, f.z - this.pos.z);
+        if (Math.random() < dt * 4) this.game.particles.emit(new THREE.Vector3(f.x, f.y + 0.6, f.z), { color: new THREE.Color('#ffe27a'), size: 0.2, spread: 0.3, vel: [0, 0.8, 0], life: 1 });
+        if (this.emoteCd <= 0) { this.emoteCd = 4; this.say('heart'); }
+        if (this.actT > 7) { this.actT = 0; this.flower = this.game.world.nearestFlower(this.pos, 10) || f; }
+      }
+      this.pos.y = Math.max(height(this.pos.x, this.pos.z), 0.2);
+      return;
+    }
+
+    // ----- pasear -----
     this.wait -= dt;
     let speed = 1.6;
     if (this.flee > 0) {
@@ -294,36 +495,55 @@ export class Spirit {
       this.target.copy(this.pos).add(this.pos.clone().sub(pl.pos).setY(0).normalize().multiplyScalar(6));
     } else if (this.wait <= 0) {
       this.wait = 2 + Math.random() * 5;
-      const a = Math.random() * 6.28, r = Math.random() * (this.wanderR ?? 14);
-      this.target.set(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r);
+      const an = Math.random() * 6.28, r = Math.random() * (this.wanderR ?? 14);
+      this.target.set(this.home.x + Math.cos(an) * r, 0, this.home.z + Math.sin(an) * r);
       if (height(this.target.x, this.target.z) < (this.sp.type === 'agua' ? -3 : 0.6)) this.target.copy(this.home);
+      // de vez en cuando cambian de actividad
+      if (this.wanderR === undefined && Math.random() < 0.12) this.initActivity(night);
     }
-    if (this.state === 'wild' && g.capture && g.capture.spirit === this) { speed = this.sp.rarity === 'comun' ? 0 : 1.2; }
+    if (held) speed = shy ? 1.2 : 0;
+    // curiosos: los comunes se paran a mirarte
+    const curious = pl && !shy && dPl < 7 && !pl.running && this.flee <= 0;
+    if (curious) { speed = 0; this.lookAt(pl.pos); if (this.emoteCd <= 0) { this.emoteCd = 6 + Math.random() * 4; this.say(Math.random() < 0.35 * (pl.hero?.friendBonus || 1) ? 'heart' : 'question'); } }
     const to = this.target.clone().sub(this.pos).setY(0);
     const dist = to.length();
     if (dist > 0.6 && speed > 0) this.vel.lerp(to.normalize().multiplyScalar(speed), dt * 3); else this.vel.multiplyScalar(1 - dt * 4);
     this.pos.addScaledVector(this.vel, dt);
-    // los de agua flotan sobre el agua
     const h = height(this.pos.x, this.pos.z);
     this.pos.y = Math.max(h, this.sp.type === 'agua' ? 0.3 : h);
     if (this.sp.type !== 'agua' && h < 0.4) { this.pos.addScaledVector(this.vel, -dt * 2); this.target.copy(this.home); }
     g.world.collide(this.pos, 0.5);
   }
 
+  splash() {
+    const p = this.pos.clone(); p.y = 0.1;
+    this.game.particles.burst(p, 18, { color: new THREE.Color('#d8f6ff'), size: 0.35, spread: 0.5, vel: [0, 3.5, 0], velRand: 3.5, grav: 12, life: 0.7 });
+  }
+
   updateParty(dt) {
     const g = this.game, pl = g.player;
     const idx = g.party.indexOf(this);
     const n = Math.max(g.party.length, 1);
-    const ang = pl.facing + Math.PI + (idx - (n - 1) / 2) * 0.75;
-    const dist = 3.2 + (idx % 2) * 0.6;
-    const want = pl.pos.clone().add(new THREE.Vector3(Math.sin(ang) * dist, 0, Math.cos(ang) * dist));
+    this.emoteCd -= dt;
+    const idle = pl.idleT > 5;
+    let want;
+    if (idle) {
+      // el jugador está quieto: juegan a su alrededor
+      const ang = this.t * 1.1 + idx * (Math.PI * 2 / n);
+      want = pl.pos.clone().add(new THREE.Vector3(Math.cos(ang) * 3, 0, Math.sin(ang) * 3));
+      this.model.userData.body.position.y += Math.abs(Math.sin(this.t * 5 + idx)) * 0.35;
+      if (this.emoteCd <= 0) { this.emoteCd = 4 + Math.random() * 5; this.say(Math.random() < 0.5 ? 'note' : 'heart'); }
+    } else {
+      const ang = pl.facing + Math.PI + (idx - (n - 1) / 2) * 0.75;
+      const dist = 3.2 + (idx % 2) * 0.6;
+      want = pl.pos.clone().add(new THREE.Vector3(Math.sin(ang) * dist, 0, Math.cos(ang) * dist));
+    }
     // combate: buscar enemigo cercano
     this.cool -= dt;
     const foe = g.enemies.nearest(this.pos, 16);
     if (foe) {
       const toFoe = foe.pos.clone().sub(this.pos).setY(0);
       if (toFoe.length() > 7) want.copy(this.pos).addScaledVector(toFoe.normalize(), 2);
-      else this.heading = Math.atan2(toFoe.x, toFoe.z);
       if (this.cool <= 0) { this.cool = 1.4 + Math.random() * 0.5; g.combat.spiritShot(this, foe); }
     }
     const to = want.sub(this.pos).setY(0); const d = to.length();
@@ -331,12 +551,14 @@ export class Spirit {
     if (d > 0.4) this.vel.lerp(to.normalize().multiplyScalar(sp), Math.min(1, dt * 6)); else this.vel.multiplyScalar(1 - dt * 6);
     if (d > 40) { this.setPos(pl.pos.clone().add(new THREE.Vector3(1, 0, 1))); this.vel.set(0, 0, 0); }
     this.pos.addScaledVector(this.vel, dt);
+    if (foe && this.vel.lengthSq() < 1) this.lookAt(foe.pos);
+    else if (!idle && this.vel.lengthSq() < 0.3) this.lookAt(pl.pos);
     const h = height(this.pos.x, this.pos.z);
     this.pos.y = Math.max(h, 0.2) + (this.floaty ? 0.6 : 0);
     g.world.collide(this.pos, 0.4);
   }
 
-  dispose() { this.state = 'gone'; this.game.scene.remove(this.model); }
+  dispose() { this.state = 'gone'; this.game.scene.remove(this.model); if (this.vine) { this.game.scene.remove(this.vine); this.vine = null; } }
   toSave() { return { id: this.id, s: this.speciesId, l: this.level, st: this.stage, sh: this.shiny ? 1 : 0, f: this.friend, x: this.xp }; }
 }
 

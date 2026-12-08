@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { World, height, zoneAt, PLACES, ZONE_NAMES, CHEST_SPOTS } from './world.js';
 import { Particles } from './particles.js';
-import { Spirit, SPECIES, TYPES, RARITY, rollSpecies } from './spirits.js';
+import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW } from './spirits.js';
 import { Player, HEROES } from './player.js';
 import { Enemies, Combat } from './enemies.js';
 import { Audio } from './audio.js';
@@ -114,6 +114,7 @@ class Game {
     this.ui.makeThumbs();
     this.buildChests();
     this.buildBeam();
+    this.partyLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.6); this.scene.add(l); return l; });
     // post-proceso (bloom = brillo mágico)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -361,7 +362,8 @@ class Game {
     this.particles.burst(p, 60, { color: new THREE.Color(s.type.glow), size: 0.55, spread: 0.5, vel: [0, 2, 0], velRand: 7, life: 1.0 });
     this.particles.burst(p, 30, { color: new THREE.Color('#ffffff'), size: 0.4, spread: 0.3, vel: [0, 3, 0], velRand: 4, life: 0.8 });
     this.wild = this.wild.filter(x => x !== s);
-    s.friend = 5;
+    s.setActivity('wander'); s.friend = 5;
+    for (const o of this.party) o.say('note');
     this.save.caught[s.speciesId] = (this.save.caught[s.speciesId] || 0) + 1;
     const first = !this.save.first;
     if (this.party.length < this.maxParty) { s.state = 'party'; this.party.push(s); this.ui.toast(`¡Capturaste a <b>${esc(s.sp.name)}</b>${s.shiny ? ' <b>✦ brillante</b>' : ''}! Ahora te acompaña.`, true); }
@@ -405,7 +407,17 @@ class Game {
         const h = height(p.x, p.z), zn = zoneAt(p.x, p.z);
         if (zn === 'agua' ? (h > 2.5 || h < -4) : h < 1.2) continue;
         const id = rollSpecies(zn, night);
-        const s = new Spirit(this, id, { pos: p, home: p, level: 1 + Math.floor(Math.random() * 3) + this.dangerLevel, shiny: Math.random() < 1 / 64 });
+        const lv = () => 1 + Math.floor(Math.random() * 3) + this.dangerLevel;
+        if (SPECIES[id].rarity === 'comun' && SPECIES[id].form !== 'jelly' && Math.random() < 0.15 && h > 1.5) {
+          // un grupito jugando
+          for (let k = 0; k < 3; k++) {
+            const s = new Spirit(this, id, { pos: p.clone().add(new THREE.Vector3(Math.cos(k * 2.1) * 2.6, 0, Math.sin(k * 2.1) * 2.6)), home: p, level: lv(), shiny: Math.random() < 1 / 64 });
+            s.setActivity('play', { center: p, phase: k * 2.1 }); this.wild.push(s);
+          }
+          break;
+        }
+        const s = new Spirit(this, id, { pos: p, home: p, level: lv(), shiny: Math.random() < 1 / 64 });
+        s.initActivity(night);
         this.wild.push(s); break;
       }
     }
@@ -549,6 +561,7 @@ class Game {
     const W = this.world;
     if (this.paused) { this.render(); return; }
     W.update(dt, this.player ? this.player.pos : PLACES.camp);
+    SPIRIT_GLOW.uGlow.value = 0.14 + W.night * 0.24; SPIRIT_GLOW.uRim.value = 0.8 + W.night * 0.8;
     this.particles.update(dt);
     this.audio.setNight(W.night);
 
@@ -573,6 +586,12 @@ class Game {
     if (!this.cinematic) this.updateWildSpawns(dt);
     for (const s of this.wild) s.update(dt, W.night);
     for (const s of this.party) s.update(dt, W.night);
+    this.partyLights.forEach((l, i) => {
+      const s = this.party[i];
+      if (!s) { l.intensity = 0; return; }
+      l.position.copy(s.pos).add(new THREE.Vector3(0, 1.2, 0)); l.color.set(s.shiny ? '#ffe27a' : s.type.glow);
+      l.intensity = (0.8 + W.night * 7) * (0.9 + Math.sin(s.t * 3) * 0.1);
+    });
     if (!this.cinematic) this.enemies.update(dt, W.night); else for (const e of this.enemies.list) e.mixer.update(dt);
     this.combat.update(dt);
     this.updateCapture(dt);

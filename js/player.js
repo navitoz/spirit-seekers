@@ -104,7 +104,7 @@ export class Player {
     this.yaw -= input.mdx * 0.0026; this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022, -0.25, 1.2);
     this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 0.01, 4.5, 18);
 
-    if (this.dead || this.game.cinematic) { this.speedNow = 0; this.placeModel(dt); return; }
+    if (this.dead || this.game.cinematic) { this.speedNow = 0; this.idleT = 0; this.placeModel(dt); return; }
 
     // movimiento relativo a la cámara
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -126,6 +126,7 @@ export class Player {
     else vel = mv.multiplyScalar(speed);
     if (this.knock) { vel.add(this.knock); this.knock.multiplyScalar(1 - dt * 6); if (this.knock.lengthSq() < 0.1) this.knock = null; }
     this.speedNow = vel.length();
+    this.idleT = (this.speedNow < 0.3 && !input.capture && this.lock <= 0) ? (this.idleT || 0) + dt : 0;
 
     // salto
     if (input.jump) {

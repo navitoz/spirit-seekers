@@ -267,6 +267,7 @@ export class World {
       spots[kind].push({ x, z, y: h - 0.2, s, rot: r() * 6.28, zn });
       this.addCollider(x, z, 0.6 * s);
     }
+    this.treeSpots = [...spots.round.map(t => ({ ...t, kind: 'round', crown: 3.6 * t.s })), ...spots.pine.map(t => ({ ...t, kind: 'pine', crown: 3.0 * t.s }))];
     const leafColors = {
       round: ['#4fa83d', '#5cb845', '#3f9437', '#77c04a', '#e3a23b', '#d9654a'],
       pine: ['#2f7a4a', '#2a6b45', '#3d8a52'],
@@ -349,6 +350,7 @@ export class World {
       if (r() > (zn === 'viento' ? 0.9 : 0.25)) continue;
       fl.push({ x, z, y: h, s: 0.45 + r() * 0.4, rot: r() * 6, zn });
     }
+    this.flowerSpots = fl;
     makeInst(flowerG, this.flowerMat, fl, () => pick(['#ff7ab8', '#ffd84a', '#8fd0ff', '#c58cff', '#ffffff', '#ff9a5a']), false);
   }
 
@@ -466,6 +468,17 @@ export class World {
   }
 
   // ---------- Colisiones ----------
+  nearestTree(p, maxD = 30, kind = 'round') {
+    let best = null, bd = maxD;
+    for (const t of this.treeSpots) { if (kind && t.kind !== kind) continue; const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < bd) { bd = d; best = t; } }
+    return best;
+  }
+  nearestFlower(p, maxD = 14) {
+    let best = null, bd = maxD;
+    for (const f of this.flowerSpots) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (d < bd && d > 1) { bd = d; best = f; } }
+    return best;
+  }
+
   addCollider(x, z, r) {
     const c = { x, z, r }; this.colliders.push(c);
     const k = `${Math.floor(x / 10)},${Math.floor(z / 10)}`;
