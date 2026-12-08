@@ -8,11 +8,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World, height, zoneAt, PLACES, ZONE_NAMES, CHEST_SPOTS } from './world.js';
-import { Particles } from './particles.js';
-import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW } from './spirits.js';
+import { Particles, glowTexture as glowTex } from './particles.js';
+import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW, speciesStageName, evoNeeds, xpNeed, MAX_LEVEL } from './spirits.js';
 import { Player, HEROES } from './player.js';
 import { Enemies, Combat } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
+import { Weather, godRaysShader } from './atmos.js';
+import { loadSettings, saveSettings, QUALITIES, SettingsPanel } from './settings.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
 
@@ -52,7 +54,7 @@ class Game {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 3000);
     this.clock = new THREE.Clock();
-    this.quality = 'alta';
+    this.settings = loadSettings(); this.quality = this.settings.quality;
     this.audio = new Audio();
     this.ui = new UI(this);
     this.input = { f: 0, r: 0, run: false, jump: false, dodge: false, capture: false, shoot: false, mdx: 0, mdy: 0, wheel: 0, keys: new Set() };
@@ -65,7 +67,7 @@ class Game {
 
   // ---------------- Guardado ----------------
   loadSave() {
-    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false };
+    const blank = { v: 1, hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, time: 0.3, intro: false, first: false };
     try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) return Object.assign(blank, s); } catch (e) { /* sin guardado */ }
     return blank;
   }
@@ -77,18 +79,28 @@ class Game {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality === 'alta' ? 1.5 : 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITIES[this.quality]?.ratio || 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
   }
 
   setQuality(q) {
-    this.quality = q;
-    this.renderer.shadowMap.enabled = q === 'alta';
-    this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
-    $('btnQuality').textContent = 'Calidad: ' + (q === 'alta' ? 'Alta' : 'Baja');
+    if (!QUALITIES[q]) q = 'alta';
+    const Q = QUALITIES[q], prevShadows = this.renderer.shadowMap.enabled;
+    this.quality = q; this.settings.quality = q;
+    this.renderer.shadowMap.enabled = Q.shadows > 0;
+    const sun = this.world?.sun;
+    if (sun && Q.shadows && sun.shadow.mapSize.x !== Q.shadows) { sun.shadow.mapSize.set(Q.shadows, Q.shadows); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    if (prevShadows !== Q.shadows > 0) this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     this.resize();
+  }
+  applySettings() {
+    const S = this.settings;
+    if (S.quality !== this.quality) this.setQuality(S.quality);
+    this.camera.fov = S.fov; this.camera.updateProjectionMatrix();
+    $('hint').classList.toggle('hidden', !S.hint);
+    this.audio.setVolumes?.(S.vol, S.music, S.sfx);
   }
 
   // ---------------- Carga ----------------
@@ -112,6 +124,8 @@ class Game {
     this.combat = new Combat(this);
     this.fx = new FX(this); this.powers = new Powers(this); this.timeScale = 1;
     this.enemies = new Enemies(this, this.gltf);
+    this.weather = new Weather(this);
+    this.settingsPanel = new SettingsPanel(this);
     $('loadbar').style.width = '92%'; $('loadtxt').textContent = 'Despertando a los espíritus…';
     await new Promise(r => setTimeout(r, 30));
     this.ui.makeThumbs();
@@ -121,6 +135,8 @@ class Game {
     // post-proceso (bloom = brillo mágico)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.rays = new ShaderPass(godRaysShader());
+    this.composer.addPass(this.rays);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.6, 0.82);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -145,6 +161,7 @@ class Game {
     this.ui.show('loading', false);
     this.showTitle();
     this.bindInput();
+    this.setQuality(this.quality); this.applySettings();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -158,7 +175,7 @@ class Game {
     $('btnNew').onclick = () => {
       this.audio.unlock();
       if (this.save.hero && !this.confirmNew) { this.confirmNew = true; $('btnNew').textContent = '¿Seguro? Se borra tu partida'; return; }
-      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, chests: [], crystals: 0, intro: false, first: false });
+      this.save = this.loadSave(); Object.assign(this.save, { hero: null, party: [], reserve: [], seen: {}, caught: {}, ess: {}, chests: [], crystals: 0, intro: false, first: false });
       this.showSelect();
     };
     // gente de prueba alrededor del campamento para la pantalla de título
@@ -237,6 +254,7 @@ class Game {
     if (c.t === 0 && st.onStart) st.onStart();
     c.t += dt;
     const k = Math.min(1, c.t / st.dur), e = k * k * (3 - 2 * k);
+    st.tick?.(k, dt);
     const [p, l] = st.cam(e);
     p.y = Math.max(p.y, height(p.x, p.z) + 1.3, 0.8);
     this.camera.position.copy(p); this.camera.lookAt(l);
@@ -384,6 +402,20 @@ class Game {
     s.setActivity('wander'); s.friend = 5;
     for (const o of this.party) o.say('note');
     this.save.caught[s.speciesId] = (this.save.caught[s.speciesId] || 0) + 1;
+    for (const o of this.party) this.gainXp(o, 8);
+    // duplicado: se convierte en esencia para evolucionar (los brillantes se quedan)
+    const twins = [...this.party, ...this.reserve].filter(x => x.speciesId === s.speciesId);
+    if (twins.length && !s.shiny) {
+      this.save.ess[s.speciesId] = (this.save.ess[s.speciesId] || 0) + 1;
+      const from = s.pos.clone().add(new THREE.Vector3(0, 1, 0)), col = new THREE.Color(s.type.glow);
+      for (let k = 0; k < 30; k++) this.particles.emit(from.clone().lerp(this.player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), k / 30), { color: col, size: 0.5, spread: 0.3, vel: [0, 0.8, 0], velRand: 0.5, life: 0.4 + k / 40 });
+      this.scene.remove(s.model); s.state = 'gone'; s.dispose?.();
+      for (const t of twins) { this.gainXp(t, 20); t.friend += 2; if (t.state === 'party') t.say('heart'); }
+      const t0 = twins[0], need = evoNeeds(t0.sp, t0.stage);
+      this.ui.toast(`+1 <b>esencia de ${esc(s.sp.name)}</b> (${this.save.ess[s.speciesId]}${need ? ' / ' + need.ess : ''}) · sirve para evolucionar`, true);
+      this.player.oneshot('Cheer', 1.2); this.ui.renderParty(); this.writeSave();
+      return;
+    }
     const first = !this.save.first;
     if (this.party.length < this.maxParty) { s.state = 'party'; this.party.push(s); this.ui.toast(`¡Capturaste a <b>${esc(s.sp.name)}</b>${s.shiny ? ' <b>✦ brillante</b>' : ''}! Ahora te acompaña.`, true); }
     else { s.state = 'reserve'; this.scene.remove(s.model); this.reserve.push(s); this.ui.toast(`¡Capturaste a <b>${esc(s.sp.name)}</b>! Tu equipo está lleno: lo guardé en tu <b>reserva</b> (Tab).`, true); }
@@ -425,7 +457,7 @@ class Game {
         const p = pl.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
         const h = height(p.x, p.z), zn = zoneAt(p.x, p.z);
         if (zn === 'agua' ? (h > 2.5 || h < -4) : h < 1.2) continue;
-        const id = rollSpecies(zn, night);
+        const id = rollSpecies(this.weather && this.weather.v.rain > 0.4 && Math.random() < 0.45 ? 'agua' : zn, night);
         const lv = () => 1 + Math.floor(Math.random() * 3) + this.dangerLevel;
         if (SPECIES[id].rarity === 'comun' && SPECIES[id].form !== 'jelly' && Math.random() < 0.15 && h > 1.5) {
           // un grupito jugando
@@ -476,6 +508,102 @@ class Game {
     this.audio.chargeShot(); this.fx.shake(0.15 + k * 0.25); this.shootCd = 0.3;
     this.particles.burst(pl.tip(), 20 + k * 30, { color: new THREE.Color(k > 0.95 ? '#ffe27a' : '#7ff0ff'), size: 0.5, spread: 0.2, vel: [0, 1, 0], velRand: 5, life: 0.4 });
   }
+  // ---------------- Parte 3: crecimiento ----------------
+  gainXp(s, n) {
+    if (s.level >= MAX_LEVEL) { s.xp = 0; return; }
+    s.xp += n; let up = false;
+    while (s.level < MAX_LEVEL && s.xp >= xpNeed(s.level)) { s.xp -= xpNeed(s.level); s.level++; up = true; }
+    if (!up) return;
+    this.audio.levelUp();
+    if (s.state === 'party') {
+      this.particles.burst(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), 36, { color: new THREE.Color('#ffd36a'), size: 0.5, spread: 0.5, vel: [0, 4, 0], velRand: 2, life: 1 });
+      this.fx.wave(s.pos, 2.5, 0xffd36a, 0.5); s.say('sparkle', 1.4);
+    }
+    const nx = evoNeeds(s.sp, s.stage);
+    this.ui.toast(`<b>${esc(s.name)}</b> subió a nivel <b>${s.level}</b>${nx && this.canEvolve(s) ? ' · <b style="color:#ffd36a">¡puede evolucionar! (Tab)</b>' : ''}`);
+    this.ui.renderParty();
+  }
+  canEvolve(s) {
+    const n = evoNeeds(s.sp, s.stage); if (!n) return false;
+    return s.level >= n.level && s.hearts >= n.hearts && (this.save.ess[s.speciesId] || 0) >= n.ess;
+  }
+  evolve(s) {
+    if (!this.canEvolve(s) || this.cinematic) return;
+    const n = evoNeeds(s.sp, s.stage);
+    this.save.ess[s.speciesId] -= n.ess;
+    this.ui.toggleCodex(false);
+    const pl = this.player, inReserve = s.state === 'reserve';
+    const fwd = new THREE.Vector3(Math.sin(pl.facing), 0, Math.cos(pl.facing));
+    s.setPos(pl.pos.clone().addScaledVector(fwd, 3)); s.vel.set(0, 0, 0);
+    if (inReserve) this.scene.add(s.model);
+    s.evolving = true;
+    const oldName = s.name, p = () => s.pos.clone().add(new THREE.Vector3(0, 1, 0));
+    const col = new THREE.Color(s.type.glow);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fx.glowTex || (this.fx.glowTex = glowTex()), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+    this.scene.add(glow);
+    this.audio.evolveStart?.();
+    this.runCinematic([
+      { dur: 3.4, title: '¿Qué está pasando?', sub: `${oldName} empieza a brillar…`,
+        cam: (t) => { const a = t * 2.4, c = p(); return [c.clone().add(new THREE.Vector3(Math.cos(a) * (5 - t), 1.6 + t * 1.2, Math.sin(a) * (5 - t))), c]; },
+        tick: (k, dt) => {
+          const c = p(); glow.position.copy(c); glow.scale.setScalar(1 + k * 4); glow.material.opacity = k * 0.9;
+          s.model.rotation.y += dt * (2 + k * 18); s.model.position.y = s.pos.y + k * 1.2;
+          for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = 3 - k * 2; this.particles.emit(c.clone().add(new THREE.Vector3(Math.cos(a) * r, (Math.random() - 0.3) * 2, Math.sin(a) * r)), { color: i % 2 ? col : new THREE.Color('#ffffff'), size: 0.4, spread: 0.1, vel: [-Math.cos(a) * r * 1.5, 0.5, -Math.sin(a) * r * 1.5], velRand: 0.2, life: 0.6 }); }
+        } },
+      { dur: 0.5, cam: (t) => { const c = p(); return [c.clone().add(new THREE.Vector3(2.6, 2.4, 2.6)), c]; },
+        onStart: () => {
+          s.stage++; s.rebuild(); s.model.position.y = s.pos.y + 1.2;
+          this.ui.flash(); this.fx.shake(0.6); this.audio.boom();
+          this.particles.burst(p(), 120, { color: col, size: 0.7, spread: 0.6, vel: [0, 2, 0], velRand: 12, life: 1.3 });
+          this.particles.burst(p(), 60, { color: new THREE.Color('#ffffff'), size: 0.9, spread: 0.4, vel: [0, 3, 0], velRand: 6, life: 1 });
+          this.fx.wave(s.pos, 7, col.getHex(), 0.8);
+        },
+        tick: (k) => { glow.material.opacity = 0.9 * (1 - k); glow.scale.setScalar(5 + k * 6); } },
+      { dur: 3.6, title: '¡Evolución!', sub: `${oldName} evolucionó a ${s.name}`,
+        cam: (t) => { const a = 0.8 + t * 1.2, c = p(); return [c.clone().add(new THREE.Vector3(Math.cos(a) * 4.2, 1.8, Math.sin(a) * 4.2)), c]; },
+        onStart: () => { this.audio.chest(); s.say('heart', 2.5); pl.oneshot('Cheer', 1.5); },
+        tick: (k, dt) => { s.model.position.y = s.pos.y + 1.2 * (1 - Math.min(1, k * 2.5)); if (Math.random() < 0.5) this.particles.emit(p(), { color: col, size: 0.5, spread: 1.5, vel: [0, 1.5, 0], velRand: 1, life: 1 }); } },
+    ], () => {
+      this.scene.remove(glow); s.evolving = false;
+      if (inReserve) this.scene.remove(s.model);
+      s.friend += 10; this.ui.renderParty(); this.writeSave();
+      this.ui.toast(`<b>${esc(s.name)}</b> es más fuerte: poder <b>${s.power}</b>`, true);
+    });
+    this.cinematic.noSkip = true;
+  }
+  pet() {
+    if (this.cinematic || this.player.dead) return false;
+    let best = null, bd = 3.6;
+    for (const s of this.party) { const d = s.pos.distanceTo(this.player.pos); if (d < bd) { bd = d; best = s; } }
+    if (!best) return false;
+    if ((best.petCd || 0) > 0) { best.say('question', 1); return true; }
+    best.petCd = 25; best.friend += 4 * this.player.hero.friendBonus; best.say('heart', 2);
+    this.player.oneshot('Interact', 0.8); this.audio.pet?.();
+    for (let i = 0; i < 8; i++) this.particles.emit(best.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), { color: new THREE.Color('#ff7aa8'), size: 0.45, spread: 0.6, vel: [0, 2, 0], velRand: 1, life: 1 });
+    return true;
+  }
+  updateGrowth(dt) {
+    for (const s of this.party) {
+      s.petCd = Math.max(0, (s.petCd || 0) - dt);
+      const h = s.hearts;
+      if (s.lastHearts === undefined) s.lastHearts = h;
+      if (h > s.lastHearts) {
+        s.lastHearts = h; s.say('heart', 2.2);
+        const bonus = { 1: 'Ahora puede evolucionar al subir de nivel.', 2: 'Poder +10 %.', 3: 'A veces te traerá regalos.', 4: 'Sus poderes cargan más rápido.', 5: '¡Amistad máxima! Poder +25 %.' }[h] || '';
+        this.ui.toast(`${'♥'.repeat(h)} Amistad con <b>${esc(s.name)}</b> · ${bonus}`);
+        this.ui.renderParty();
+      }
+      if (h >= 3) {
+        s.giftT = (s.giftT ?? 60 + Math.random() * 60) - dt;
+        if (s.giftT <= 0 && !this.cinematic) {
+          s.giftT = 80 + Math.random() * 60; const n = 2 + Math.floor(Math.random() * (h - 1));
+          this.save.crystals += n; s.say('sparkle', 2);
+          this.particles.burst(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), 20, { color: new THREE.Color('#7ff0ff'), size: 0.4, spread: 0.4, vel: [0, 3, 0], velRand: 2, grav: 4, life: 1 });
+          this.ui.toast(`<b>${esc(s.name)}</b> te trajo un regalo: +${n} ◆`);
+        }
+      }
+    }
+  }
   onPerfectDodge() {
     if ((this.perfectCd || 0) > 0) return;
     this.perfectCd = 1.5; this.slowMo = 0.5;
@@ -502,17 +630,7 @@ class Game {
     const [a, b] = e.k.crystals; const n = a + Math.floor(Math.random() * (b - a + 1));
     this.save.crystals += n;
     this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 25, { color: new THREE.Color('#7ff0ff'), size: 0.45, spread: 0.6, vel: [0, 3, 0], velRand: 3, grav: 5, life: 1 });
-    for (const s of this.party) {
-      s.xp += e.k.xp; s.friend += 1 * this.player.hero.friendBonus;
-      const need = s.level * 12;
-      if (s.xp >= need) {
-        s.xp -= need; s.level++;
-        this.audio.levelUp();
-        this.particles.burst(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), 30, { color: new THREE.Color('#ffd36a'), size: 0.5, spread: 0.5, vel: [0, 4, 0], velRand: 2, life: 1 });
-        this.ui.toast(`<b>${esc(s.name)}</b> subió a nivel <b>${s.level}</b>`);
-        this.ui.renderParty();
-      }
-    }
+    for (const s of this.party) { this.gainXp(s, e.k.xp); s.friend += 1 * this.player.hero.friendBonus; }
     if (e.kind === 'captain') {
       this.slowMo = 0.8; this.fx.shake(0.7);
       this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), 80, { color: new THREE.Color('#ffd36a'), size: 0.7, spread: 1, vel: [0, 5, 0], velRand: 6, grav: 4, life: 1.4 });
@@ -540,18 +658,21 @@ class Game {
   bindInput() {
     const I = this.input;
     const key = (e, down) => {
-      if (!this.playing) return;
-      const k = e.code;
+      if (!this.playing || this.settingsPanel?.waiting) return;
+      if (this.settingsPanel?.isOpen) { if (down && (e.code === 'Escape' || e.code === 'KeyP')) this.settingsPanel.open(false); return; }
+      const k = e.code, B = this.settings.keys, is = (a) => B[a] === k;
       if (k === 'Tab') { e.preventDefault(); if (down && !this.cinematic) this.ui.toggleCodex(); return; }
       if (this.uiOpen && k !== 'Escape' && k !== 'KeyP') return;
       if (down) I.keys.add(k); else I.keys.delete(k);
-      if (down && k === 'Space') { e.preventDefault(); if (this.cinematic) { if (this.cinematic.steps.length > 1 || this.cinematic.skippable !== false) this.endCinematic(); } else I.jump = true; }
-      if (down && (k === 'KeyQ' || k === 'ControlLeft')) I.dodge = true;
-      if (k === 'KeyE') I.capture = down;
-      if (down && k === 'KeyF') this.tryInteract();
-      if (down && !e.repeat && /^(Digit|Numpad)[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1);
-      if (down && !e.repeat && k === 'KeyR') this.powers.combo();
-      if (down && k === 'KeyH') $('hint').classList.toggle('hidden');
+      if (k === 'Space') e.preventDefault();
+      if (down && this.cinematic && (k === 'Space' || is('jump'))) { if (this.cinematic.steps.length > 1 || this.cinematic.skippable !== false) { if (!this.cinematic.noSkip) this.endCinematic(); } return; }
+      if (down && is('jump')) I.jump = true;
+      if (down && is('dodge')) I.dodge = true;
+      if (is('capture')) I.capture = down;
+      if (down && is('interact')) this.tryInteract();
+      if (down && !e.repeat) { for (let i = 1; i <= 3; i++) if (is('p' + i)) this.powers.use(i - 1); if (/^Numpad[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1); }
+      if (down && !e.repeat && is('combo')) this.powers.combo();
+      if (down && is('hint')) { this.settings.hint = $('hint').classList.contains('hidden'); $('hint').classList.toggle('hidden', !this.settings.hint); saveSettings(this.settings); }
       if (down && (k === 'KeyP' || k === 'Escape')) this.togglePause();
     };
     addEventListener('keydown', e => key(e, true));
@@ -583,8 +704,8 @@ class Game {
     this.canvas.addEventListener('wheel', (e) => { I.wheel += e.deltaY; e.preventDefault(); }, { passive: false });
     document.addEventListener('pointerlockchange', () => this.updateLockHint());
     $('btnResume').onclick = () => this.togglePause(false);
-    $('btnQuality').onclick = () => this.setQuality(this.quality === 'alta' ? 'baja' : 'alta');
-    $('btnSound').onclick = () => { $('btnSound').textContent = 'Sonido: ' + (this.audio.toggle() ? 'Sí' : 'No'); };
+    $('btnSettings').onclick = () => this.settingsPanel.open(true);
+    $('btnTitleSettings').onclick = () => this.settingsPanel.open(true);
     $('btnSave').onclick = () => { this.writeSave(); this.ui.toast('Partida guardada.'); };
   }
 
@@ -600,13 +721,15 @@ class Game {
   tryInteract() {
     const ch = this.nearChest;
     if (ch && !ch.opened && !this.cinematic) this.openChest(ch);
+    else this.pet();
   }
 
   readMove() {
     const K = this.input.keys, I = this.input;
-    I.f = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
-    I.r = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    I.run = K.has('ShiftLeft') || K.has('ShiftRight');
+    const B = this.settings.keys;
+    I.f = (K.has(B.forward) || K.has('ArrowUp') ? 1 : 0) - (K.has(B.back) || K.has('ArrowDown') ? 1 : 0);
+    I.r = (K.has(B.right) || K.has('ArrowRight') ? 1 : 0) - (K.has(B.left) || K.has('ArrowLeft') ? 1 : 0);
+    I.run = K.has(B.run) || (B.run === 'ShiftLeft' && K.has('ShiftRight'));
   }
 
   // ---------------- Bucle ----------------
@@ -617,6 +740,7 @@ class Game {
     const W = this.world;
     if (this.paused) { this.render(); return; }
     W.update(dt, this.player ? this.player.pos : PLACES.camp);
+    if (this.weather) { this.weather.update(dt); this.weather.apply(); }
     SPIRIT_GLOW.uGlow.value = 0.14 + W.night * 0.24; SPIRIT_GLOW.uRim.value = 0.8 + W.night * 0.8;
     this.particles.update(dt);
     this.audio.setNight(W.night);
@@ -649,6 +773,7 @@ class Game {
     } else this.charge = 0;
     this.ui.setCharge(this.charge || 0);
     this.powers.update(dt);
+    this.updateGrowth(dt);
     this.player.update(dt, this.input);
     if (this.input.mdx || this.input.mdy) this.lockUsed = (this.lockUsed || 0) + dt;
     this.input.mdx = this.input.mdy = this.input.wheel = 0; this.input.jump = this.input.dodge = false;
@@ -698,13 +823,28 @@ class Game {
     if (this.qT > 6) {
       this.qDone = true;
       const fps = this.qF / this.qT;
-      if (fps < 28 && this.quality === 'alta') { this.setQuality('baja'); this.ui.toast('Bajé la calidad gráfica para que el juego vaya más fluido (cámbialo con <b>P</b>).'); }
+      if (fps < 28 && (this.quality === 'alta' || this.quality === 'ultra')) { this.setQuality('media'); saveSettings(this.settings); this.ui.toast('Bajé la calidad a <b>Media</b> para que el juego vaya más fluido (cámbialo en <b>P → Ajustes</b>).'); }
     }
   }
 
   render() {
-    if (this.quality === 'alta' && this.composer) {
+    if (this.quality !== 'baja' && this.composer) {
       this.bloom.strength = 0.42 + this.world.night * 0.45;
+      // rayos de sol: posición del sol en pantalla
+      const W = this.world, useRays = this.settings.rays && QUALITIES[this.quality].rays;
+      let str = 0;
+      if (useRays) {
+        const moon = W.night > 0.5, dir = W.skyU.sunDir.value.clone().multiplyScalar(moon ? -1 : 1);
+        const sp = this.camera.position.clone().addScaledVector(dir, 1000).project(this.camera);
+        const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);
+        if (fwd.dot(dir) > 0 && dir.y > -0.05) {
+          const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
+          str = THREE.MathUtils.smoothstep(1.6, 0.7, off) * (1 - (this.weather?.v.over || 0) * 0.85) * (moon ? 0.35 : 1 - W.night) * THREE.MathUtils.smoothstep(-0.05, 0.12, dir.y);
+          this.rays.uniforms.uSun.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
+          this.rays.uniforms.uCol.value.copy(moon ? new THREE.Color(0.55, 0.65, 1) : W.sun.color);
+        }
+      }
+      this.rays.enabled = str > 0.01; this.rays.uniforms.uStr.value = str; this.rays.uniforms.uAspect.value = this.camera.aspect;
       this.grade.uniforms.uNight.value = this.world.night; this.grade.uniforms.uTime.value = (performance.now() % 10000) / 1000 + 1;
       this.composer.render();
     } else this.renderer.render(this.scene, this.camera);

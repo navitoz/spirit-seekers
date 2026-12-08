@@ -10,7 +10,7 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - Captura con el extractor, equipo de 3 espíritus que te siguen y pelean contigo.
 - 3 cofres secretos, enciclopedia, mini cinemáticas y guardado automático.
 
-## Parte 2 (actual) — Combate
+## Parte 2 — Combate
 - Poderes especiales por tipo (teclas **1 2 3**): Bola ígnea 🔥, Ola sanadora 💧, Raíces 🌿, Terremoto ⛰️, Tornado 🌪️.
 - **Combos** con **R** entre dos espíritus de tipos distintos: Tornado de fuego, Lluvia de vida, Lluvia de meteoros, Ventisca, Espinas del bosque, Géiser, Tormenta de arena, Danza de hojas, Lodo y Flor de fuego.
 - Disparo cargado (mantén el clic): atraviesa enemigos y explota.
@@ -19,8 +19,22 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - Nuevos enemigos: esqueleto mago (ataca a distancia), golpe fuerte del guerrero con aviso en el suelo y el **Capitán** nocturno.
 - Gráficos renovados: árboles suaves, caminos, agua con espuma, mariposas, humo, campamento con faroles y filtro de color.
 
+## Parte 3 (actual) — Crecimiento
+- **Evolución** en 3 etapas, cada una con nombre y apariencia nueva (adornos, halo y orbes de luz en la etapa final).
+- Requisitos: nivel, corazones de amistad y **esencias**. Capturar un espíritu que ya tienes lo convierte en esencia (los brillantes se quedan).
+- Niveles hasta el 30 con barra de experiencia.
+- **Amistad** de 5 corazones: sube peleando, usando poderes y **acariciándolos (F)**. Da poder extra y, desde ♥3, regalos de cristales.
+- Escena de evolución con destello y partículas.
+
+## Gráficos y ambiente
+- Niebla que se acumula en los valles y toma el color del sol, rayos de sol entre los árboles.
+- Clima dinámico: despejado, nublado, lluvia, tormenta con rayos, niebla de madrugada y **arcoíris** al terminar de llover.
+- Suelo mojado con charcos, gotas en el agua, reflejo del cielo y brillo del sol sobre el lago.
+- Sombras de nubes moviéndose por el suelo, hierba que se aparta al pasar, hojas que caen, auroras y estrellas fugaces.
+- **Ajustes** (P → Ajustes): sensibilidad del ratón, invertir eje, campo de visión, cambiar teclas, calidad (Baja/Media/Alta/Ultra), volumen y más.
+
 ## Controles
-WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre · Tab enciclopedia · P pausa
+WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre / acariciar · Tab enciclopedia · P pausa
 
 ## Cómo jugarlo en tu PC
 Sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.server`) y abre `index.html`.

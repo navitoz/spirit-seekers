@@ -1,6 +1,6 @@
 // Interfaz: HUD, mensajes, enciclopedia, cinemáticas (barras y títulos).
 import * as THREE from 'three';
-import { SPECIES, TYPES, RARITY, buildSpiritModel } from './spirits.js';
+import { SPECIES, TYPES, RARITY, buildSpiritModel, evoNeeds, xpNeed, MAX_LEVEL, speciesStageName } from './spirits.js';
 import { POWERS } from './powers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,20 +21,25 @@ export class UI {
     s.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
     const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(2, 4, 5); s.add(d);
     const cam = new THREE.PerspectiveCamera(30, 200 / 160, 0.1, 50);
-    for (const [id, sp] of Object.entries(SPECIES)) {
-      for (const shiny of [false, true]) {
-        const m = buildSpiritModel(sp, 0, shiny); m.userData.aura.visible = false; m.userData.ring.visible = false;
-        m.scale.setScalar(1); m.rotation.y = 0.5; s.add(m);
-        const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
-        cam.position.set(c.x + sz * 0.3, c.y + sz * 0.22, c.z + sz * 1.2); cam.lookAt(c);
-        r.render(s, cam);
-        this.thumbs[id + (shiny ? '*' : '')] = r.domElement.toDataURL();
-        s.remove(m);
-      }
-    }
-    r.dispose(); r.forceContextLoss?.();
+    this.thumbR = { r, s, cam };
+    for (const id of Object.keys(SPECIES)) for (const shiny of [false, true]) this.renderThumb(id, 0, shiny);
   }
-  thumb(sp) { return this.thumbs[sp.speciesId + (sp.shiny ? '*' : '')] || ''; }
+  renderThumb(id, stage, shiny) {
+    const key = id + (stage ? '#' + stage : '') + (shiny ? '*' : '');
+    if (this.thumbs[key]) return this.thumbs[key];
+    if (!this.thumbR) return '';
+    const { r, s, cam } = this.thumbR;
+    const m = buildSpiritModel(SPECIES[id], stage, shiny); m.userData.aura.visible = false; m.userData.ring.visible = false;
+    m.scale.setScalar(1); m.rotation.y = 0.5; s.add(m);
+    const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
+    cam.position.set(c.x + sz * 0.3, c.y + sz * 0.22, c.z + sz * 1.2); cam.lookAt(c);
+    r.render(s, cam);
+    this.thumbs[key] = r.domElement.toDataURL();
+    s.remove(m);
+    return this.thumbs[key];
+  }
+  thumb(sp) { return this.renderThumb(sp.speciesId, sp.stage || 0, sp.shiny); }
+  flash() { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 
   show(id, on = true) { $(id).classList.toggle('hidden', !on); }
 
@@ -53,6 +58,7 @@ export class UI {
     $('hptxt').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
     $('clock').textContent = g.world.clockText;
     $('sunmoon').className = g.world.night > 0.5 ? 'moon' : 'sun';
+    if (g.weather) { const w = g.weather.info; $('wx').textContent = w.icon; $('wx').title = w.name; }
     $('crystals').textContent = g.save.crystals;
     this.updatePowers();
   }
@@ -65,7 +71,8 @@ export class UI {
       if (!s) { h += `<div class="slot empty">Espacio libre</div>`; continue; }
       const T = TYPES[s.sp.type], P = POWERS[s.sp.type];
       h += `<div class="slot" data-i="${i}"><span class="key">${i + 1}</span><span class="dot" style="background:${T.color}55;border:2px solid ${RARITY[s.sp.rarity].color}"><img src="${this.thumb(s)}" alt="" style="width:40px;height:32px;object-fit:contain"><i class="cd"></i><em class="cdt"></em></span>
-        <span><b>${esc(s.name)}${s.shiny ? ' ✦' : ''}</b><small>Nv ${s.level} · ${P.icon} ${P.name}</small></span></div>`;
+        <span class="info"><b>${esc(s.name)}${s.shiny ? ' ✦' : ''}</b><small>Nv ${s.level} · ${P.icon} ${P.name}</small>
+        <span class="xp"><i style="width:${s.level >= MAX_LEVEL ? 100 : Math.min(100, s.xp / xpNeed(s.level) * 100)}%"></i></span><span class="hearts">${'♥'.repeat(s.hearts)}<em>${'♥'.repeat(5 - s.hearts)}</em>${g.canEvolve(s) ? '<span class="evo">▲</span>' : ''}</span></span></div>`;
     }
     el.innerHTML = h;
     this.updatePowers();
@@ -124,21 +131,29 @@ export class UI {
         if (!seen) { h += `<div class="entry unknown"><div class="pic">?</div><b>???</b><div class="r" style="color:${R.color}">${R.name}</div><p>Aún no descubierto.</p></div>`; continue; }
         h += `<div class="entry"><div class="pic" style="background:radial-gradient(circle,${T.color}55,transparent 70%)"><img src="${this.thumbs[id]}" alt="${esc(sp.name)}" style="max-height:110px"></div>
           <b>${esc(sp.name)}</b> <span class="r" style="color:${R.color}">${R.name}</span>
-          <div class="r" style="color:${T.color}">${T.name}</div><p>${esc(sp.desc)}</p><p>${got ? `Capturados: ${got}` : 'Visto, sin capturar'}</p></div>`;
+          <div class="r" style="color:${T.color}">${T.name}</div><p>${esc(sp.desc)}</p><p>${got ? `Capturados: ${got}${S.ess?.[id] ? ` · Esencias: ${S.ess[id]}` : ''}` : 'Visto, sin capturar'}</p></div>`;
       }
     } else {
       const all = [...g.party.map(s => ({ s, inParty: true })), ...g.reserve.map(s => ({ s, inParty: false }))];
       if (!all.length) h = '<p>Todavía no tienes espíritus. Acércate a uno, apúntale y mantén <b>E</b>.</p>';
       for (const { s, inParty } of all) {
         const T = TYPES[s.sp.type], R = RARITY[s.sp.rarity];
-        h += `<div class="entry"><div class="pic" style="background:radial-gradient(circle,${T.color}55,transparent 70%)"><img src="${this.thumb(s)}" alt="" style="max-height:110px"></div>
+        const nx = evoNeeds(s.sp, s.stage), ess = S.ess?.[s.speciesId] || 0, ok = (c) => c ? '<i class="ok">✓</i>' : '<i class="no">✗</i>';
+        const evo = nx ? `<div class="req"><b>Evolución → ${esc(speciesStageName(s.speciesId, s.stage + 1))}</b>
+            ${ok(s.level >= nx.level)} Nivel ${nx.level} &nbsp; ${ok(s.hearts >= nx.hearts)} ${'♥'.repeat(nx.hearts)} &nbsp; ${ok(ess >= nx.ess)} Esencias ${ess}/${nx.ess}</div>
+            <button class="evobtn" data-id="${esc(s.id)}" ${g.canEvolve(s) ? '' : 'disabled'}>✦ Evolucionar</button>` : '<div class="req"><b>Etapa final</b> · ¡máximo poder!</div>';
+        h += `<div class="entry${g.canEvolve(s) ? ' canevo' : ''}"><div class="pic" style="background:radial-gradient(circle,${T.color}55,transparent 70%)"><img src="${this.thumb(s)}" alt="" style="max-height:110px"><span class="stage">${['I', 'II', 'III'][s.stage]}</span></div>
           <b>${esc(s.name)}${s.shiny ? ' ✦ brillante' : ''}</b> <span class="r" style="color:${R.color}">${R.name}</span>
-          <p>Nivel ${s.level} · Poder ${s.power}<br>Amistad ${'♥'.repeat(Math.min(5, Math.floor(s.friend / 20)))}${'♡'.repeat(5 - Math.min(5, Math.floor(s.friend / 20)))}</p>
+          <p>Nivel ${s.level}${s.level >= MAX_LEVEL ? ' (máx.)' : ''} · Poder <b>${s.power}</b></p>
+          <div class="xpbar"><i style="width:${s.level >= MAX_LEVEL ? 100 : Math.min(100, s.xp / xpNeed(s.level) * 100)}%"></i><span>${s.level >= MAX_LEVEL ? 'MAX' : `${Math.floor(s.xp)} / ${xpNeed(s.level)} XP`}</span></div>
+          <p class="hearts big">${'♥'.repeat(s.hearts)}<em>${'♥'.repeat(5 - s.hearts)}</em> <small>amistad</small></p>
+          ${evo}
           <button class="act" data-id="${esc(s.id)}">${inParty ? 'Guardar en la reserva' : 'Llevar conmigo'}</button></div>`;
       }
     }
     $('codexBody').innerHTML = h;
     $('codexBody').querySelectorAll('.act').forEach(b => b.onclick = () => { g.swapSpirit(b.dataset.id); this.renderCodex(); });
+    $('codexBody').querySelectorAll('.evobtn').forEach(b => b.onclick = () => { const sp = [...g.party, ...g.reserve].find(x => x.id === b.dataset.id); if (sp) g.evolve(sp); });
   }
 
   letterbox(on) { $('letter').classList.toggle('on', on); this.show('hud', !on && this.game.playing); }

@@ -103,7 +103,8 @@ export class Player {
     this.crystalMat.emissiveIntensity = 1.5 + Math.sin(performance.now() / 200) * 0.4 + (input.capture ? 3 : 0);
 
     // cámara
-    this.yaw -= input.mdx * 0.0026; this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022, -0.25, 1.2);
+    const S = this.game.settings || {}, sens = S.sens || 1;
+    this.yaw -= input.mdx * 0.0026 * sens; this.pitch = THREE.MathUtils.clamp(this.pitch + input.mdy * 0.0022 * sens * (S.invertY ? -1 : 1), -0.25, 1.2);
     this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 0.01, 4.5, 18);
 
     if (this.dead || this.game.cinematic) { this.speedNow = 0; this.idleT = 0; this.placeModel(dt); return; }
@@ -183,10 +184,14 @@ export class Player {
     if (trees) {
       const near = [];
       for (const t of trees) { const dx = t.x - target.x, dz = t.z - target.z; if (dx * dx + dz * dz < (this.dist + 5) ** 2) near.push(t); }
-      if (near.length) {
+      {
         let hitT = 1; const v = new THREE.Vector3();
         for (let k = 1; k <= 20 && hitT === 1; k++) {
           const tt = k / 20; v.copy(target).lerp(want, tt);
+          // rocas, tienda y otros obstáculos del mundo
+          const gl = this.game.world.grid?.get(`${Math.floor(v.x / 10)},${Math.floor(v.z / 10)}`);
+          if (gl) for (const c of gl) { if (Math.hypot(v.x - c.x, v.z - c.z) < c.r + 0.35 && v.y < height(c.x, c.z) + (c.r > 2 ? 4.8 : 3)) { hitT = Math.max(0.12, tt - 0.07); break; } }
+          if (hitT < 1) break;
           for (const t of near) {
             const dx = v.x - t.x, dz = v.z - t.z, hd = dx * dx + dz * dz;
             const cy = t.y + 4.4 * t.s, cr = (t.kind === 'pine' ? 2.0 : 2.5) * t.s;

@@ -6,7 +6,10 @@ export class Audio {
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.master = this.ctx.createGain(); this.master.gain.value = 0.5; this.master.connect(this.ctx.destination);
-      this.startAmbience();
+      this.out = this.master;
+      this.sfx = this.ctx.createGain(); this.sfx.connect(this.master); this.mus = this.ctx.createGain(); this.mus.connect(this.master);
+      this.startAmbience(); this.startRain();
+      if (this.vols) this.setVolumes(...this.vols);
     } catch (e) { this.ctx = null; }
   }
   tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0) {
@@ -14,26 +17,38 @@ export class Audio {
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + dur + 0.05);
   }
   noise(dur, vol = 0.15, freq = 1200, delay = 0) {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime + delay, n = this.ctx.sampleRate * dur, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
     const s = this.ctx.createBufferSource(); s.buffer = b; const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
-    const g = this.ctx.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+    const g = this.ctx.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t);
   }
   startAmbience() {
     // pad suave
-    const c = this.ctx, g = c.createGain(); g.gain.value = 0.035; g.connect(this.master); this.amb = g;
+    const c = this.ctx, g = c.createGain(); g.gain.value = 0.035; g.connect(this.mus); this.amb = g;
     [196, 293.66, 392, 523.25].forEach((f, i) => {
       const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
       const l = c.createOscillator(); l.frequency.value = 0.07 + i * 0.03; const lg = c.createGain(); lg.gain.value = 2; l.connect(lg); lg.connect(o.frequency); l.start();
       const og = c.createGain(); og.gain.value = 0.6 / (i + 1); o.connect(og); og.connect(g); o.start();
     });
   }
+  setVolumes(vol, music, sfx) {
+    this.vols = [vol, music, sfx]; if (!this.ctx) return;
+    this.master.gain.value = this.on ? 0.6 * vol : 0; this.mus.gain.value = music * 1.4; this.sfx.gain.value = sfx;
+  }
+  startRain() {
+    const c = this.ctx, n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    let last = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = last * 0.6 + w * 0.4; d[i] = last; }
+    const s = c.createBufferSource(); s.buffer = b; s.loop = true;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
+    this.rainG = c.createGain(); this.rainG.gain.value = 0; s.connect(f); f.connect(this.rainG); this.rainG.connect(this.mus); s.start();
+  }
+  setRain(v) { if (this.rainG) this.rainG.gain.value = v * 0.16; }
   setNight(n) { if (this.amb) this.amb.gain.value = 0.03 + n * 0.02; }
-  toggle() { this.on = !this.on; if (this.master) this.master.gain.value = this.on ? 0.5 : 0; return this.on; }
+  toggle() { this.on = !this.on; if (this.master) this.master.gain.value = this.on ? 0.6 * (this.vols?.[0] ?? 0.8) : 0; return this.on; }
   jump() { this.tone(320, 0.15, 'triangle', 0.08, 200); }
   land() { this.noise(0.12, 0.12, 300); }
   whoosh() { this.noise(0.3, 0.12, 900); }
@@ -60,5 +75,8 @@ export class Audio {
   enemyCast() { this.tone(300, 0.35, 'sawtooth', 0.03, 300); }
   charge(k) { this.tone(300 + k * 700, 0.07, 'sine', 0.02 + k * 0.02); }
   chargeShot() { this.tone(1320, 0.4, 'sawtooth', 0.06, -900); this.noise(0.3, 0.15, 2000); this.tone(180, 0.4, 'sine', 0.12, -80); }
+  pet() { this.tone(880, 0.12, 'sine', 0.06, 200); this.tone(1175, 0.18, 'sine', 0.05, 0, 0.1); }
+  evolveStart() { for (let i = 0; i < 12; i++) this.tone(300 + i * 60, 0.3, 'sine', 0.035, 0, i * 0.25); }
+  thunder() { this.noise(2.2, 0.35, 120); this.noise(1.2, 0.2, 400, 0.1); }
   death() { this.tone(220, 1.2, 'sawtooth', 0.06, -150); }
 }

@@ -37,6 +37,20 @@ export const SPECIES = {
 };
 
 export const STAGE_NAMES = ['', ' II', ' III'];
+// Nombres de cada evolución (etapa 2 y 3)
+export const EVO_NAMES = {
+  pyrron: ['Pyrrolar', 'Pyrrodrako'], glubulo: ['Glubelia', 'Glubaluna'], musgoloco: ['Musgarbo', 'Musgarón'],
+  rocadillo: ['Rocadón', 'Rocatitán'], plumin: ['Plumero', 'Plumbravo'], brasita: ['Brasaria', 'Brasánima'],
+  corallux: ['Coralina', 'Coralmagna'], brotin: ['Brotón', 'Brotárbol'], cuarzon: ['Cuarzórax', 'Cuarzomonte'],
+  cefiro: ['Cefirel', 'Cefiregio'], lumbreon: ['Lumbrax', 'Lumbragón'], silvano: ['Silvanor', 'Silvarca'], marea: ['Mareón', 'Marealis Rey'],
+};
+export function speciesStageName(id, stage) { return stage ? (EVO_NAMES[id]?.[stage - 1] || SPECIES[id].name + STAGE_NAMES[stage]) : SPECIES[id].name; }
+// Requisitos de evolución: nivel, esencias (duplicados capturados) y corazones de amistad
+export const EVO_REQ = [null, { level: 5, hearts: 1 }, { level: 12, hearts: 3 }];
+export const EVO_ESS = { comun: [2, 5], raro: [2, 4], epico: [1, 3], legendario: [1, 2], mitico: [1, 1] };
+export function evoNeeds(sp, stage) { const r = EVO_REQ[stage + 1]; return r ? { ...r, ess: EVO_ESS[sp.rarity][stage] } : null; }
+export function xpNeed(level) { return 10 + level * 8; }
+export const MAX_LEVEL = 30;
 
 // ------------------------------------------------------------------
 // Constructor de modelos
@@ -202,11 +216,42 @@ export function buildSpiritModel(sp, stage = 0, shiny = false) {
     }
   }
 
+  // Rasgos de evolución: cada etapa añade adornos y brillo
+  if (stage >= 1) {
+    const topY = { salamander: 1.2, jelly: 1.7, mossball: 1.25, shell: 1.0, bird: 1.5 }[sp.form];
+    const em = mat(accC, { emissive: accC, ei: 0.9 });
+    if (sp.form === 'salamander') {
+      for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(G('crest2', () => new THREE.ConeGeometry(0.1, 0.42, 8)), glowM); c.position.set(0, 1.18 - i * 0.12, 0.2 - i * 0.26); c.rotation.x = -0.7; body.add(c); }
+      if (parts.tip) parts.tip.scale.setScalar(1.6);
+      for (const sx of [-1, 1]) { const st = new THREE.Mesh(sph, em); st.scale.set(0.05, 0.05, 0.4); st.position.set(sx * 0.4, 0.72, -0.05); body.add(st); }
+    } else if (sp.form === 'jelly') {
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; const o = new THREE.Mesh(sph, glowM); o.scale.setScalar(0.06); o.position.set(Math.cos(a) * 0.62, 1.05, Math.sin(a) * 0.62); body.add(o); }
+      for (const t of parts.tentacles) { const seg = new THREE.Mesh(sph, glowM); seg.scale.set(0.06, 0.14, 0.06); seg.position.y = -4 * 0.24; t.add(seg); }
+    } else if (sp.form === 'mossball') {
+      for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(G('leaf2', () => { const g = new THREE.SphereGeometry(1, 12, 8); g.scale(0.14, 0.04, 0.36); g.translate(0, 0, 0.32); return g; }), em); const a = i / 4 * Math.PI * 2 + 0.4; leaf.position.set(Math.cos(a) * 0.2, 1.12, Math.sin(a) * 0.2); leaf.rotation.set(-1.0, -a + Math.PI / 2, 0); body.add(leaf); }
+      for (const [x, z] of [[-0.35, 0.3], [0.38, -0.2]]) { const f = new THREE.Mesh(sph, glowM); f.scale.setScalar(0.07); f.position.set(x, 0.98, z); body.add(f); }
+    } else if (sp.form === 'shell') {
+      const cm = mat(accC, { emissive: accC, ei: 1.2, rough: 0.15, flat: true });
+      for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(G('crys', () => new THREE.OctahedronGeometry(1, 0)), cm); const a = i / 7 * Math.PI * 2; c.scale.set(0.08, 0.22, 0.08); c.position.set(Math.cos(a) * 0.45, 0.78, Math.sin(a) * 0.5); c.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); body.add(c); }
+    } else if (sp.form === 'bird') {
+      for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(sph, em); f.scale.set(0.05, 0.05, 0.55); f.position.set((i - 1) * 0.12, 0.85 + (i % 2) * 0.05, -0.85); f.rotation.x = 0.25; body.add(f); }
+      for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(sph, glowM); f.scale.set(0.04, 0.28, 0.04); f.position.set((i - 0.5) * 0.14, 1.62, 0.0); f.rotation.z = (i - 0.5) * 0.6; body.add(f); }
+    }
+    if (stage >= 2) {
+      // halo de luz y orbes que giran alrededor
+      const halo = new THREE.Mesh(G('halo', () => new THREE.TorusGeometry(0.32, 0.035, 8, 40)), glowM);
+      halo.rotation.x = Math.PI / 2; halo.position.y = topY + 0.35; body.add(halo); parts.halo = halo;
+      const orbit = new THREE.Group(); orbit.position.y = topY * 0.6;
+      for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(sph, glowM); o.scale.setScalar(0.09); const a = i / 3 * Math.PI * 2; o.position.set(Math.cos(a) * 0.95, Math.sin(a * 2) * 0.15, Math.sin(a) * 0.95); orbit.add(o); }
+      root.add(orbit); parts.orbit = orbit;
+    }
+  }
+
   body.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
 
   // Aura (sprite aditivo)
   const auraM = new THREE.SpriteMaterial({ map: glowTexture(), color: new THREE.Color(shiny ? '#ffe27a' : T.glow), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 });
-  const aura = new THREE.Sprite(auraM); aura.scale.setScalar(3.2); aura.position.y = 0.8; root.add(aura);
+  const aura = new THREE.Sprite(auraM); aura.scale.setScalar(3.2 + stage * 0.6); aura.position.y = 0.8; root.add(aura);
   // anillo de rareza en el suelo
   const ringM = new THREE.MeshBasicMaterial({ color: RARITY[sp.rarity].color, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(G('ring', () => new THREE.RingGeometry(0.75, 0.95, 40)), ringM); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring);
@@ -249,8 +294,17 @@ export class Spirit {
   }
   get type() { return TYPES[this.sp.type]; }
   get rarity() { return RARITY[this.sp.rarity]; }
-  get name() { return this.sp.name + STAGE_NAMES[this.stage]; }
-  get power() { return Math.round((6 + this.level * 2.2) * this.rarity.weight * (1 + this.stage * 0.6)); }
+  get name() { return speciesStageName(this.speciesId, this.stage); }
+  get hearts() { return Math.min(5, Math.floor(this.friend / 20)); }
+  get power() { return Math.round((6 + this.level * 2.2) * this.rarity.weight * (1 + this.stage * 0.6) * (1 + this.hearts * 0.05)); }
+  // cambia el modelo por el de su nueva etapa (evolución)
+  rebuild() {
+    const old = this.model, inScene = !!old.parent;
+    const em = this.emote; old.remove(em);
+    this.model = buildSpiritModel(this.sp, this.stage, this.shiny);
+    this.model.add(em); this.model.position.copy(old.position); this.model.rotation.copy(old.rotation);
+    if (inScene) { old.parent.add(this.model); old.parent.remove(old); }
+  }
 
   setPos(p) { this.pos.copy(p); this.pos.y = Math.max(height(p.x, p.z), 0.2); this.model.position.copy(this.pos); }
 
@@ -328,6 +382,8 @@ export class Spirit {
     for (const tl of P.tails) tl.rotation.y = Math.sin(this.t * (act === 'play' ? 9 : 4)) * 0.4;
     P.tentacles.forEach((tn, i) => { tn.rotation.x = Math.sin(this.t * 3 + i) * 0.25; tn.rotation.z = Math.cos(this.t * 2.5 + i) * 0.2; });
     if (P.crown) P.crown.rotation.y += dt * 0.8;
+    if (P.orbit) { P.orbit.rotation.y += dt * 1.6; P.orbit.position.y = 0.9 + Math.sin(this.t * 2) * 0.1; }
+    if (P.halo) P.halo.position.y += Math.sin(this.t * 2.5) * 0.002;
     // parpadeo (y ojos cerrados al dormir)
     this.blinkT -= dt; if (this.blinkT < -0.12) this.blinkT = 1.5 + Math.random() * 3.5;
     const eyeY = act === 'sleep' ? 0.12 : this.blinkT < 0 ? 0.15 : 1;
@@ -356,7 +412,7 @@ export class Spirit {
     }
 
     if (this.state === 'wild') this.updateWild(dt, night);
-    else if (this.state === 'party') this.updateParty(dt);
+    else if (this.state === 'party' && !this.evolving) this.updateParty(dt);
 
     // orientación
     if (this.vel.lengthSq() > 0.05) this.heading = Math.atan2(this.vel.x, this.vel.z);

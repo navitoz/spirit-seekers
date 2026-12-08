@@ -24,6 +24,7 @@
   <div class="menu">
     <button id="btnContinue" class="btn primary hidden">Continuar</button>
     <button id="btnNew" class="btn primary">Nueva partida</button>
+    <button id="btnTitleSettings" class="btn">⚙ Ajustes</button>
   </div>
   <p class="foot">Teclado y ratón · Haz clic para empezar</p>
 </div>
@@ -52,14 +53,14 @@
     <div id="zone" class="zone">Bosque Raíz</div>
   </div>
   <div class="tr">
-    <div class="clock"><span id="sunmoon" class="sun"></span><span id="clock">08:00</span></div>
+    <div class="clock"><span id="sunmoon" class="sun"></span><span id="clock">08:00</span><span id="wx" class="wx" title="Clima"></span></div>
     <div class="crys">◆ <span id="crystals">0</span></div>
   </div>
   <div id="party" class="party"></div>
   <div id="hint" class="hint">
     <b>WASD</b> moverse · <b>Shift</b> correr · <b>Espacio</b> saltar · <b>Q</b> esquivar<br>
     <b>Clic izq.</b> disparar (mantén para <b>cargar</b>) · <b>1 2 3</b> poderes · <b>R</b> combo<br>
-    <b>E</b> (mantener) capturar · <b>F</b> abrir cofre · <b>Tab</b> enciclopedia · <b>H</b> ocultar ayuda
+    <b>E</b> (mantener) capturar · <b>F</b> cofre / acariciar · <b>Tab</b> espíritus y evolución · <b>P</b> ajustes · <b>H</b> ocultar
   </div>
   <div id="cross" class="cross"></div>
   <div id="charge" class="charge hidden"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" class="bg"/><circle id="chargearc" cx="32" cy="32" r="28" class="fg"/></svg></div>
@@ -82,11 +83,17 @@
 <div id="pause" class="panel small hidden">
   <h2>Pausa</h2>
   <button id="btnResume" class="btn primary">Seguir jugando</button>
-  <button id="btnQuality" class="btn">Calidad: Alta</button>
-  <button id="btnSound" class="btn">Sonido: Sí</button>
+  <button id="btnSettings" class="btn">⚙ Ajustes</button>
   <button id="btnSave" class="btn">Guardar</button>
   <p class="foot">La partida se guarda sola en este navegador.</p>
 </div>
+
+<div id="settings" class="panel settings hidden">
+  <header><h2>⚙ Ajustes</h2><button id="setClose" class="x">Listo</button></header>
+  <div class="tabs"><button data-tab="controles" class="on">Controles</button><button data-tab="graficos">Gráficos</button><button data-tab="sonido">Sonido</button></div>
+  <div id="setBody"></div>
+</div>
+<div id="flash" class="flash"></div>
 
 <div id="death" class="screen dim hidden">
   <h2>Te desmayaste…</h2>

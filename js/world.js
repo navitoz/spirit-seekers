@@ -125,7 +125,8 @@ export class World {
     this.dayLength = 480;        // segundos por día completo
     this.colliders = [];         // {x,z,r}
     this.grid = new Map();
-    this.uniforms = { uTime: { value: 0 }, uNight: { value: 0 } };
+    this.skyRef = { hor: { value: new THREE.Color() }, top: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) } };
+    this.uniforms = { uTime: { value: 0 }, uNight: { value: 0 }, uOver: { value: 0 }, uWet: { value: 0 }, uPlayer: { value: new THREE.Vector3(0, -99, 0) } };
     this.buildTerrain();
     this.buildWater();
     this.buildSky();
@@ -153,18 +154,31 @@ export class World {
     g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     // detalle: variación de color suave para que el suelo no se vea plano
+    const U = this.uniforms;
     m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOver = U.uOver; sh.uniforms.uWet = U.uWet;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix*vec4(transformed,1.)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW;
+        varying vec3 vW; uniform float uTime, uNight, uOver, uWet; float gPuddle;
         float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x), f.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float d1 = vn(vW.xz*0.28), d2 = vn(vW.xz*1.7), d3 = vn(vW.xz*7.0);
           diffuseColor.rgb *= 0.84 + 0.2*d1 + 0.1*d2 + 0.06*d3;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.08,1.04,0.86), smoothstep(0.55,0.8,d1)*0.5);`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.08,1.04,0.86), smoothstep(0.55,0.8,d1)*0.5);
+          // sombras de nubes que se mueven por el suelo
+          vec2 cp = vW.xz*0.010 + uTime*vec2(0.010, 0.004);
+          float cn = vn(cp)*0.6 + vn(cp*2.3 + 7.0)*0.4;
+          diffuseColor.rgb *= 1.0 - smoothstep(0.48, 0.68, cn) * 0.3 * (1.0-uNight) * (1.0-uOver);
+          // suelo mojado y charcos
+          gPuddle = smoothstep(0.58, 0.72, vn(vW.xz*0.09 + 3.0)) * smoothstep(0.3, 1.0, uWet);
+          diffuseColor.rgb *= 1.0 - uWet*0.28 - gPuddle*0.25;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32,0.38,0.42)*0.6, gPuddle*0.35);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.55, uWet*0.6); roughnessFactor = mix(roughnessFactor, 0.06, gPuddle);`);
     };
+    m.customProgramCacheKey = () => 'terrain-v3';
     this.terrain = new THREE.Mesh(g, m);
     this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
@@ -187,10 +201,11 @@ export class World {
     const u = this.uniforms, ht = this.heightTex;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = u.uTime; sh.uniforms.uNight = u.uNight; sh.uniforms.uHeight = { value: ht };
+      sh.uniforms.uWet = u.uWet; sh.uniforms.uOver = u.uOver; sh.uniforms.uSkyHor = this.skyRef.hor; sh.uniforms.uSkyTop = this.skyRef.top; sh.uniforms.uSunDir = this.skyRef.sunDir;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvW = (modelMatrix*vec4(transformed,1.)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vW; uniform float uTime, uNight; uniform sampler2D uHeight;
+          varying vec3 vW; uniform float uTime, uNight, uWet, uOver; uniform sampler2D uHeight; uniform vec3 uSkyHor, uSkyTop, uSunDir;
           float wh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
           float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x), mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x), f.y); }
           float terrH(){ vec2 uv = vW.xz/${SIZE.toFixed(1)} + 0.5; if (uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return -20.; return texture2D(uHeight, uv).r*60. - 20.; }`)
@@ -207,12 +222,26 @@ export class World {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           float w1 = sin(vW.x*0.35+uTime*1.3)+sin(vW.z*0.42-uTime*1.1)+sin((vW.x+vW.z)*0.21+uTime*0.7);
           float w2 = cos(vW.x*0.31-uTime*1.0)+cos(vW.z*0.27+uTime*1.4);
-          normal = normalize(normal + vec3(w1*0.04, 0.0, w2*0.04));`)
+          // gotas de lluvia: pequeñas ondas
+          vec2 rc = floor(vW.xz*1.3), rf = fract(vW.xz*1.3) - 0.5;
+          float rt = fract(uTime*0.9 + wh(rc)*7.0), rr = length(rf);
+          float ring = sin((rr - rt*0.5)*40.0) * smoothstep(0.5, 0.0, abs(rr - rt*0.5)*6.0) * (1.0 - rt) * step(0.35, wh(rc + 3.1));
+          normal = normalize(normal + vec3(w1*0.04 + rf.x*ring*0.6*uWet, 0.0, w2*0.04 + rf.y*ring*0.6*uWet));`)
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
           float sp = pow(max(0.0, sin(vW.x*1.7+uTime*2.)*sin(vW.z*1.9-uTime*1.7)), 24.0);
-          gl_FragColor.rgb += sp*0.22*(1.0-uNight*0.7);`);
+          gl_FragColor.rgb += sp*0.22*(1.0-uNight*0.7)*(1.0-uOver);
+          // reflejo del cielo (más fuerte al mirar de lado) y brillo del sol sobre las olas
+          vec3 V = normalize(cameraPosition - vW);
+          vec3 Nw = normalize(vec3(w1*0.06, 1.0, w2*0.06));
+          float fres = pow(1.0 - clamp(dot(V, Nw), 0.0, 1.0), 4.0);
+          vec3 R = reflect(-V, Nw);
+          vec3 skyC = mix(uSkyHor, uSkyTop, clamp(R.y*1.6, 0.0, 1.0));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, skyC, fres*0.65);
+          float glint = pow(max(dot(R, normalize(uSunDir)), 0.0), 220.0);
+          gl_FragColor.rgb += vec3(1.0,0.9,0.7) * glint * 4.0 * (1.0-uNight) * (1.0-uOver) * step(0.0, uSunDir.y);
+          gl_FragColor.a = max(gl_FragColor.a, fres*0.9);`);
     };
-    m.customProgramCacheKey = () => 'water-v2';
+    m.customProgramCacheKey = () => 'water-v3';
     this.water = new THREE.Mesh(g, m);
     this.water.position.y = 0;
     this.scene.add(this.water);
@@ -223,14 +252,31 @@ export class World {
     const g = new THREE.SphereGeometry(1400, 32, 16);
     this.skyU = {
       top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, bot: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(0, 1, 0) }, night: { value: 0 },
+      sunDir: this.skyRef.sunDir, night: { value: 0 },
+      over: { value: 0 }, rainbow: { value: 0 }, aurora: { value: 0 }, flash: { value: 0 }, uTime: this.uniforms.uTime,
     };
+    this.skyU.top = this.skyRef.top; this.skyU.hor = this.skyRef.hor;
     const m = new THREE.ShaderMaterial({
       uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: `varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `uniform vec3 top,hor,bot,sunDir; uniform float night; varying vec3 vD;
+      fragmentShader: `uniform vec3 top,hor,bot,sunDir; uniform float night, over, rainbow, aurora, flash, uTime; varying vec3 vD;
+        vec3 hue(float h){ return clamp(abs(mod(h*6.0+vec3(0.,4.,2.),6.)-3.)-1., 0., 1.); }
         void main(){ float y=vD.y; vec3 c = y>0. ? mix(hor,top,pow(y,0.5)) : mix(hor,bot,pow(-y,0.4));
-          float sd=max(dot(vD,sunDir),0.); c += vec3(1.,.85,.6)*pow(sd,900.)*6.*(1.-night) + vec3(1.,.72,.45)*pow(sd,6.)*.4*(1.-night);
+          float sd=max(dot(vD,sunDir),0.); c += (vec3(1.,.85,.6)*pow(sd,900.)*6.*(1.-over) + vec3(1.,.72,.45)*pow(sd,6.)*.4*(1.-over*.6))*(1.-night);
+          // arcoíris alrededor del punto opuesto al sol
+          float ang = degrees(acos(clamp(dot(vD,-sunDir),-1.,1.)));
+          float rb = (ang - 40.0) / 3.0;
+          c += hue(clamp(1.0 - rb, 0.0, 1.0)*0.8) * smoothstep(0.0,0.15,rb) * smoothstep(1.0,0.85,rb) * rainbow * 0.5 * smoothstep(-0.02, 0.12, y);
+          // aurora boreal
+          if (aurora > 0.01 && y > 0.05) {
+            float a = atan(vD.z, vD.x);
+            float band = sin(a*3.0 + sin(a*5.0 + uTime*0.15)*1.2 + uTime*0.04);
+            float cur = smoothstep(0.2, 1.0, band) * smoothstep(0.1, 0.28, y) * smoothstep(0.8, 0.35, y);
+            float streak = 0.55 + 0.45*sin(a*90.0 + sin(a*13.0)*4.0 + uTime*0.6);
+            vec3 ac = mix(vec3(0.15,1.0,0.6), vec3(0.65,0.35,1.0), smoothstep(0.2, 0.55, y));
+            c += ac * cur * streak * aurora * 0.55;
+          }
+          c += vec3(0.7,0.75,1.0) * flash * 0.6;
           float md=max(dot(vD,-sunDir),0.); c += vec3(.85,.9,1.)*smoothstep(.9994,.9997,md)*2.5*night + vec3(.4,.5,.9)*pow(md,30.)*.25*night;
           c += vec3(.25,.15,.45)*pow(1.-abs(y),6.)*night*.5;
           gl_FragColor=vec4(c,1.); }`,
@@ -465,7 +511,7 @@ export class World {
     bladeG.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
     bladeG.setAttribute('normal', new THREE.Float32BufferAttribute(bv.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
     const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.addWind(grassMat, 0.35);
+    this.addWind(grassMat, 0.35, 1.8);
     const grass = [];
     const tc = new THREE.Color();
     for (let i = 0; i < 120000 && grass.length < 34000; i++) {
@@ -499,12 +545,12 @@ export class World {
     makeInst(flowerG, this.flowerMat, fl, () => pick(['#ff7ab8', '#ffd84a', '#8fd0ff', '#c58cff', '#ffffff', '#ff9a5a']), false);
   }
 
-  addWind(mat, amount) {
+  addWind(mat, amount, push = 0) {
     const u = this.uniforms;
     mat.onBeforeCompile = ((prev) => (sh) => {
       prev && prev(sh);
-      sh.uniforms.uTime = u.uTime;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+      sh.uniforms.uTime = u.uTime; sh.uniforms.uPlayer = u.uPlayer; sh.uniforms.uWet = u.uWet;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWet; uniform vec3 uPlayer;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
             vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -513,7 +559,11 @@ export class World {
           #endif
           float sway = sin(uTime*1.6 + ip.x*0.15 + ip.z*0.1) * 0.6 + sin(uTime*3.1 + ip.z*0.3) * 0.25;
           transformed.x += sway * ${amount.toFixed(3)} * max(position.y, 0.) * (position.y > 2.5 ? 0.25 : 1.0);
-          transformed.z += sway * ${(amount * 0.6).toFixed(3)} * max(position.y, 0.) * (position.y > 2.5 ? 0.25 : 1.0);`);
+          transformed.z += sway * ${(amount * 0.6).toFixed(3)} * max(position.y, 0.) * (position.y > 2.5 ? 0.25 : 1.0);
+          ${push ? `// la hierba se aparta al pasar
+          vec2 pd = ip.xz - uPlayer.xz; float pl = length(pd);
+          float pk = smoothstep(${push.toFixed(2)}, 0.0, pl) * max(position.y, 0.) * step(abs(ip.y - uPlayer.y), 2.5);
+          transformed.xz += normalize(pd + 0.0001) * pk * 0.9; transformed.y -= pk * 0.35;` : ''}`);
     })(mat.onBeforeCompile && mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ? mat.onBeforeCompile : null);
     mat.customProgramCacheKey = () => 'wind-' + mat.uuid;
   }
@@ -630,7 +680,7 @@ export class World {
     }
     const ringStones = new THREE.SphereGeometry(0.28, 10, 8);
     for (let i = 0; i < 11; i++) { const st = new THREE.Mesh(ringStones, smooth1); const a = i / 11 * Math.PI * 2; st.position.set(Math.cos(a) * 1.05, 0.08, Math.sin(a) * 1.05); st.scale.set(1, 0.65, 1.1); logs.add(st); }
-    this.fire = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff8a2a, emissive: 0xff6a10, emissiveIntensity: 3, transparent: true, opacity: 0.85 }));
+    this.fire = new THREE.Mesh((() => { const g = new THREE.SphereGeometry(0.45, 18, 14); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 0.45, k = y > 0 ? 1 - y * 0.85 : 1; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); return g; })(), new THREE.MeshStandardMaterial({ color: 0xff8a2a, emissive: 0xff6a10, emissiveIntensity: 3, transparent: true, opacity: 0.85 }));
     this.fire.scale.set(1, 1.7, 1); this.fire.position.y = 0.75; logs.add(this.fire);
     this.fireLight = new THREE.PointLight(0xff8a3a, 10, 22, 1.6);
     this.fireLight.position.y = 1.6; logs.add(this.fireLight);
@@ -763,6 +813,7 @@ export class World {
   }
   update(dt, focus) {
     this.time = (this.time + dt / this.dayLength) % 1;
+    if (focus) this.uniforms.uPlayer.value.copy(focus);
     this.uniforms.uTime.value += dt;
     const ang = (this.time - 0.25) * Math.PI * 2;               // 0.25 = sale el sol
     const sunY = Math.sin(ang), sunX = Math.cos(ang);

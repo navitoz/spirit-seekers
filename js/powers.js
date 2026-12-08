@@ -18,14 +18,14 @@ export class FX {
     this.discGeo = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2);
   }
   number(pos, val, kind = 'hit') {
-    if (!this.layer) return;
+    if (!this.layer || this.game.settings?.numbers === false) return;
     const el = document.createElement('div'); el.className = 'num ' + kind;
     el.textContent = kind === 'dodge' ? '¡Esquiva!' : kind === 'heal' ? '+' + Math.round(val) : Math.round(val);
     this.layer.appendChild(el);
     this.nums.push({ el, pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8)), t: 0, vx: (Math.random() - 0.5) * 40 });
     while (this.nums.length > 40) this.nums.shift().el.remove();
   }
-  shake(a) { this.shakeAmt = Math.min(1.2, Math.max(this.shakeAmt, a)); }
+  shake(a) { if (this.game.settings?.shake === false) return; this.shakeAmt = Math.min(1.2, Math.max(this.shakeAmt, a)); }
   // anillo que se expande (onda de choque)
   wave(pos, radius, color, dur = 0.5, y = 0.15) {
     const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
