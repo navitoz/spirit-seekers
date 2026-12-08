@@ -22,7 +22,11 @@ export const CHEST_SPOTS = [new THREE.Vector3(-104, 0, -92), new THREE.Vector3(-
 const nearChest = (x, z, r = 7) => CHEST_SPOTS.some(c => d2(x, z, c) < r);
 
 const chestBase = [];
+// zonas especiales fuera de la isla (p. ej. el mundo sakura) pueden dar su propia altura
+let heightOverride = null;
+export function setHeightOverride(fn) { heightOverride = fn; }
 export function height(x, z) {
+  if (heightOverride) { const o = heightOverride(x, z); if (o !== null) return o; }
   let h = baseHeight(x, z);
   if (!chestBase.length) for (const c of CHEST_SPOTS) chestBase.push(Math.max(baseHeight(c.x, c.z), 1.5));
   for (let i = 0; i < CHEST_SPOTS.length; i++) { const c = CHEST_SPOTS[i]; const d = d2(x, z, c); if (d < 12) h = lerp(h, chestBase[i], smooth(12, 5, d)); }

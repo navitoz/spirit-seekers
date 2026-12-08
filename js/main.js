@@ -10,8 +10,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { World, height, zoneAt, PLACES, ZONE_NAMES, CHEST_SPOTS } from './world.js';
 import { Particles, glowTexture as glowTex } from './particles.js';
 import { Spirit, SPECIES, TYPES, RARITY, rollSpecies, SPIRIT_GLOW, speciesStageName, evoNeeds, xpNeed, MAX_LEVEL } from './spirits.js';
-import { Player, HEROES, stylizeHero } from './player.js';
-import { Enemies, Combat } from './enemies.js';
+import { Player, HEROES } from './player.js';
+import { buildAnimeHero, prepareHeroClips, updateAnimeHero } from './heroes.js';
+import { Commands } from './commands.js';
+import { Enemies, Combat, MONSTER_MODELS } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
 import { loadSettings, saveSettings, QUALITIES, SettingsPanel } from './settings.js';
@@ -106,7 +108,7 @@ class Game {
   // ---------------- Carga ----------------
   async load() {
     const loader = new GLTFLoader();
-    const files = ['Navi', 'Valo', 'Skeleton_Minion', 'Skeleton_Warrior'];
+    const files = ['Hero_Rig', ...MONSTER_MODELS];
     const prog = {}; const upd = () => { const v = Object.values(prog); $('loadbar').style.width = (v.reduce((a, b) => a + b, 0) / files.length * 85) + '%'; };
     const gl = await Promise.all(files.map(async (f) => {
       const json = await (await fetch(`models/${f}.gltf.json`)).json();
@@ -116,6 +118,7 @@ class Game {
       return res;
     }));
     this.gltf = Object.fromEntries(files.map((f, i) => [f, gl[i]]));
+    prepareHeroClips(this.gltf.Hero_Rig.animations);
     $('loadtxt').textContent = 'Creando la isla…';
     await new Promise(r => setTimeout(r, 30));
     this.world = new World(this.scene);
@@ -123,6 +126,7 @@ class Game {
     this.particles = new Particles(this.scene);
     this.combat = new Combat(this);
     this.fx = new FX(this); this.powers = new Powers(this); this.timeScale = 1;
+    this.commands = new Commands(this);
     this.enemies = new Enemies(this, this.gltf);
     this.weather = new Weather(this);
     this.settingsPanel = new SettingsPanel(this);
@@ -196,9 +200,8 @@ class Game {
     for (const [i, s] of (this.titleSpirits || []).entries()) { const p = PLACES.camp.clone().add(new THREE.Vector3((i - 2) * 2.4, 0, -3.5)); s.setPos(p); s.home.copy(p); }
     const base = PLACES.camp.clone().add(new THREE.Vector3(0, 0, 2));
     [['navi', -1.6], ['valo', 1.6]].forEach(([id, x]) => {
-      const gl = this.gltf[HEROES[id].model];
-      const m = skClone(gl.scene);
-      stylizeHero(m);
+      const gl = this.gltf.Hero_Rig;
+      const m = buildAnimeHero(gl, id);
       m.position.set(base.x + x, height(base.x + x, base.z), base.z); m.rotation.y = 0;
       const mixer = new THREE.AnimationMixer(m); const idle = mixer.clipAction(gl.animations.find(a => a.name === 'Idle')); idle.play();
       this.scene.add(m); this.selModels[id] = { m, mixer, gl, idle };
@@ -211,6 +214,7 @@ class Game {
   }
   cheer(id) {
     const s = this.selModels?.[id]; if (!s) return;
+    s.happy = 1.4;
     const a = s.mixer.clipAction(s.gl.animations.find(x => x.name === 'Cheer')); a.setLoop(THREE.LoopOnce); a.reset().play(); a.clampWhenFinished = false;
     s.idle.crossFadeTo(a, 0.2); setTimeout(() => { s.idle.reset().play(); a.crossFadeTo(s.idle, 0.3); }, 1400);
     this.audio.levelUp();
@@ -445,6 +449,7 @@ class Game {
 
   // ---------------- Espíritus salvajes ----------------
   updateWildSpawns(dt) {
+    if (this.commands?.sakuraOn) return;
     this.wildT = (this.wildT || 0) - dt;
     const pl = this.player, night = this.world.night;
     for (const s of this.wild) if (s.pos.distanceTo(pl.pos) > 95 && !s.fixed) s.gone = true;
@@ -631,13 +636,13 @@ class Game {
     this.save.crystals += n;
     this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 1, 0)), 25, { color: new THREE.Color('#7ff0ff'), size: 0.45, spread: 0.6, vel: [0, 3, 0], velRand: 3, grav: 5, life: 1 });
     for (const s of this.party) { this.gainXp(s, e.k.xp); s.friend += 1 * this.player.hero.friendBonus; }
-    if (e.kind === 'captain') {
+    if (e.k.elite) {
       this.slowMo = 0.8; this.fx.shake(0.7);
       this.particles.burst(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), 80, { color: new THREE.Color('#ffd36a'), size: 0.7, spread: 1, vel: [0, 5, 0], velRand: 6, grav: 4, life: 1.4 });
-      this.ui.toast(`<b>¡Derrotaste al Capitán!</b> +${n} ◆`, true); this.audio.chest();
+      this.ui.toast(`<b>¡Derrotaste al ${e.k.title}!</b> +${n} ◆`, true); this.audio.chest();
     }
     this.kills = (this.kills || 0) + 1;
-    if (this.kills % 25 === 0) { this.dangerLevel++; this.ui.toast('Los esqueletos se vuelven más fuertes…'); }
+    if (this.kills % 25 === 0) { this.dangerLevel++; this.ui.toast('Los monstruos se vuelven más fuertes…'); }
   }
 
   onPlayerDeath() {
@@ -658,7 +663,7 @@ class Game {
   bindInput() {
     const I = this.input;
     const key = (e, down) => {
-      if (!this.playing || this.settingsPanel?.waiting) return;
+      if (!this.playing || this.settingsPanel?.waiting || this.commands?.isOpen) return;
       if (this.settingsPanel?.isOpen) { if (down && (e.code === 'Escape' || e.code === 'KeyP')) this.settingsPanel.open(false); return; }
       const k = e.code, B = this.settings.keys, is = (a) => B[a] === k;
       if (k === 'Tab') { e.preventDefault(); if (down && !this.cinematic) this.ui.toggleCodex(); return; }
@@ -672,6 +677,8 @@ class Game {
       if (down && is('interact')) this.tryInteract();
       if (down && !e.repeat) { for (let i = 1; i <= 3; i++) if (is('p' + i)) this.powers.use(i - 1); if (/^Numpad[1-7]$/.test(k)) this.powers.use(+k.slice(-1) - 1); }
       if (down && !e.repeat && is('combo')) this.powers.combo();
+      if (down && !e.repeat && is('dance')) this.player?.dance();
+      if (down && is('chat') && !this.cinematic) { e.preventDefault(); I.keys.clear(); this.commands.open(); return; }
       if (down && is('hint')) { this.settings.hint = $('hint').classList.contains('hidden'); $('hint').classList.toggle('hidden', !this.settings.hint); saveSettings(this.settings); }
       if (down && (k === 'KeyP' || k === 'Escape')) this.togglePause();
     };
@@ -751,7 +758,7 @@ class Game {
       if (this.mode === 'title') { this.camera.position.set(c.x + Math.cos(t * 0.05) * 34, c.y + 13, c.z + Math.sin(t * 0.05) * 34); this.camera.lookAt(c.x, c.y + 3, c.z); }
       else { this.camera.position.set(c.x, c.y + 2.6, c.z + 9.5); this.camera.lookAt(c.x, c.y + 1.6, c.z + 2); }
       for (const s of this.titleSpirits || []) s.update(dt, W.night);
-      for (const s of Object.values(this.selModels || {})) s.mixer.update(dt);
+      for (const s of Object.values(this.selModels || {})) { s.mixer.update(dt); updateAnimeHero(s.m, dt, 0, s.happy > 0); s.happy = (s.happy || 0) - dt; }
       this.render(); return;
     }
     if (!this.player) { this.render(); return; }
@@ -773,6 +780,7 @@ class Game {
     } else this.charge = 0;
     this.ui.setCharge(this.charge || 0);
     this.powers.update(dt);
+    this.commands.update(dt);
     this.updateGrowth(dt);
     this.player.update(dt, this.input);
     if (this.input.mdx || this.input.mdy) this.lockUsed = (this.lockUsed || 0) + dt;
@@ -803,7 +811,7 @@ class Game {
 
     // zona
     const zn = zoneAt(this.player.pos.x, this.player.pos.z);
-    const zname = this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
+    const zname = this.commands?.sakuraOn ? '🌸 Rincón Sakura · 13·07·24' : this.inSafeZone(this.player.pos) ? 'Campamento (zona segura)' : ZONE_NAMES[zn];
     if (zname !== this.lastZone) { this.lastZone = zname; $('zone').textContent = zname; }
 
     this.fx.update(dt, this.camera);

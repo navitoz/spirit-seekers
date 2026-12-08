@@ -1,35 +1,19 @@
 // Jugador (Navi / Valo): modelo animado, controles en tercera persona y cámara.
 import * as THREE from 'three';
-import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { buildAnimeHero, updateAnimeHero, applyDance, DANCES } from './heroes.js';
 import { height, PLACES, R } from './world.js';
 // agua: se nada cuando el fondo está más hondo que esto; el cuerpo flota a esta altura
 export const SWIM_DEPTH = 1.5, SWIM_Y = 0.02;
 
-// Modelos: Universal Base Characters + Modular Outfits + Universal Animation Library de Quaternius (CC0)
-export const HERO_SCALE = 1.25;
-// Estilo caricatura para que encajen con el mundo: cabeza, manos y pies más grandes; colores más vivos y mate.
-export function stylizeHero(model) {
-  const B = (n) => model.getObjectByName(n);
-  B('Head')?.scale.setScalar(1.42);
-  for (const n of ['hand_l', 'hand_r']) B(n)?.scale.setScalar(1.15);
-  for (const n of ['foot_l', 'foot_r']) B(n)?.scale.setScalar(1.12);
-  B('spine_03')?.scale.set(1.06, 1, 1.06);
-  model.traverse(o => {
-    if (!o.isMesh) return;
-    o.castShadow = true; o.frustumCulled = false;
-    const m = o.material = o.material.clone();
-    if (!/Eye/.test(m.name)) { m.roughness = 0.78; m.metalness = 0; m.color.multiplyScalar(1.18); }
-  });
-  model.scale.setScalar(HERO_SCALE);
-}
+// Navi y Valo: modelos anime chibi hechos con código (heroes.js) sobre el esqueleto animado de Quaternius (CC0)
 export const HEROES = {
   navi: {
-    name: 'Navi', model: 'Navi', hide: [],
+    name: 'Navi', model: 'Hero_Rig', hide: [],
     walk: 6.5, run: 11.5, jump: 9.5, dodgeCd: 0.55, doubleJump: true, friendBonus: 1, captureBonus: 1,
     perk: 'Mejor movilidad', perkDesc: 'Corre más rápido, salta más alto, doble salto y esquiva más seguido.',
   },
   valo: {
-    name: 'Valo', model: 'Valo', hide: [],
+    name: 'Valo', model: 'Hero_Rig', hide: [],
     walk: 6, run: 9.8, jump: 8.5, dodgeCd: 0.9, doubleJump: false, friendBonus: 1.6, captureBonus: 1.25,
     perk: 'Mejor amistad', perkDesc: 'Los espíritus le toman cariño más rápido y se dejan capturar con más facilidad.',
   },
@@ -38,13 +22,11 @@ export const HEROES = {
 export class Player {
   constructor(game, heroId, gltf) {
     this.game = game; this.heroId = heroId; this.hero = HEROES[heroId];
-    this.model = skClone(gltf.scene);
-    this.model.traverse(o => {
-      if (o.isMesh) { o.receiveShadow = false; if (this.hero.hide.includes(o.name)) o.visible = false; }
-    });
-    stylizeHero(this.model);
+    this.model = buildAnimeHero(gltf, heroId);
     this.hand = this.model.getObjectByName('hand_l');
-    this.buildExtractor();
+    // la varita / báculo con cristal hace de extractor
+    const HH = this.model.userData.hero;
+    this.extractor = HH.wand; this.crystal = HH.wand.userData.tip; this.crystalMat = HH.crystalMat;
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {};
     for (const clip of gltf.animations) this.actions[clip.name] = this.mixer.clipAction(clip);
@@ -67,20 +49,13 @@ export class Player {
     this.yaw = Math.PI; this.pitch = 0.32; this.dist = 9; this.camPos = new THREE.Vector3();
   }
 
-  buildExtractor() {
-    // Extractor de Espíritus: guantelete con cristal brillante
-    const g = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ color: 0x5a6a7a, metalness: 0.6, roughness: 0.35 });
-    const brass = new THREE.MeshStandardMaterial({ color: 0xd9a84a, metalness: 0.7, roughness: 0.3 });
-    this.crystalMat = new THREE.MeshStandardMaterial({ color: 0x9ff7ff, emissive: 0x39d9ff, emissiveIntensity: 1.5, roughness: 0.1 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 10), metal); body.rotation.x = Math.PI / 2; body.position.z = 0.15;
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 6, 14), brass); ring1.position.z = 0.0;
-    const ring2 = ring1.clone(); ring2.position.z = 0.32;
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), this.crystalMat); crystal.position.z = 0.5; crystal.scale.set(1, 1, 1.6);
-    g.add(body, ring1, ring2, crystal);
-    g.rotation.set(0, 0, 0); g.position.set(0, 0.02, 0.02); g.scale.setScalar(0.62);
-    this.extractor = g; this.crystal = crystal;
-    (this.hand || this.model).add(g);
+  // bailar (tecla B): cada pulsación cambia de baile
+  dance() {
+    if (this.dead || this.swimming || !this.onGround) return;
+    const i = this.dancing ? (this.dancing.i + 1) % DANCES.length : 0;
+    this.dancing = { i, t: 0 }; this.oneShot = null; this.lock = 0; this.current = null;
+    this.game.ui.toast(`💃 Baile: <b>${DANCES[i].name}</b> <small>(B otra vez para cambiar)</small>`);
+    this.game.audio.dance?.();
   }
 
   tip() { const p = new THREE.Vector3(); this.crystal.getWorldPosition(p); return p; }
@@ -102,6 +77,8 @@ export class Player {
 
   hurt(dmg, from) {
     if (this.dodgeT > 0 && !this.dead) { this.game.onPerfectDodge?.(); return; }
+    if (!this.dead && this.game.commands?.blocks(dmg, from)) return;
+    this.dancing = null;
     if (this.inv > 0 || this.dead) return;
     dmg = Math.round(dmg);
     this.hp -= dmg; this.inv = 0.6; this.regenT = 6;
@@ -164,7 +141,7 @@ export class Player {
     this.vy -= 26 * dt;
     const next = this.pos.clone().addScaledVector(vel, dt);
     // no alejarse nadando de la isla
-    if (Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
+    if (!this.game.commands?.sakuraOn && Math.hypot(next.x, next.z) > R + 34 && Math.hypot(next.x, next.z) > Math.hypot(this.pos.x, this.pos.z)) { next.x = this.pos.x; next.z = this.pos.z; }
     next.y = this.pos.y + this.vy * dt;
     this.game.world.collide(next, 0.55);
     const ground = height(next.x, next.z);
@@ -192,9 +169,12 @@ export class Player {
     let d = targetFacing - this.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.facing += d * Math.min(1, dt * 12);
 
+    // se deja de bailar al moverse o hacer otra cosa
+    if (this.dancing && (moving || input.jump || input.capture || this.swimming || this.oneShot || !this.onGround)) this.dancing = null;
     // animación base
     if (!this.oneShot) {
-      if (this.swimming) this.play(this.speedNow > 0.5 ? 'Swim' : 'Swim_Idle', 0.25);
+      if (this.dancing) this.play(DANCES[this.dancing.i].clip, 0.3);
+      else if (this.swimming) this.play(this.speedNow > 0.5 ? 'Swim' : 'Swim_Idle', 0.25);
       else if (input.capture) this.play('Spellcasting', 0.15);
       else if (!this.onGround) this.play('Jump_Idle', 0.2);
       else if (this.speedNow > H.walk + 0.5) this.play('Running_A');
@@ -212,9 +192,17 @@ export class Player {
     this.placeModel(dt);
   }
 
-  placeModel() {
+  placeModel(dt = 0.016) {
+    let yaw = 0, bob = 0, side = 0;
+    if (this.dancing && !this.dead) {
+      this.dancing.t += dt; const o = applyDance(this.model, DANCES[this.dancing.i].fx, this.dancing.t); yaw = o.yaw; bob = o.bob; side = o.side;
+      if (Math.random() < dt * 3) this.game.particles.emit(this.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 2.6 + Math.random(), (Math.random() - 0.5) * 2)), { color: new THREE.Color(['#ff8ad8', '#8fd8ff', '#ffe27a'][Math.floor(Math.random() * 3)]), size: 0.35, spread: 0.3, vel: [0, 0.8, 0], life: 1.2 });
+    }
     this.model.position.copy(this.pos);
-    this.model.rotation.y = this.facing;
+    this.model.position.y += bob; this.model.position.x += Math.cos(this.facing) * side; this.model.position.z -= Math.sin(this.facing) * side;
+    this.model.rotation.y = this.facing + yaw;
+    updateAnimeHero(this.model, dt, this.speedNow, !!this.dancing || (this.happyT || 0) > 0);
+    if (this.happyT > 0) this.happyT -= dt;
     this.model.visible = !(this.inv > 0 && Math.floor(this.inv * 20) % 2 === 0 && !this.dead);
   }
 

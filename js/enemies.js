@@ -1,43 +1,81 @@
-// Mobs: esqueletos que persiguen al jugador (más y más agresivos de noche) + proyectiles de combate.
+// Mobs: monstruos variados (hongos, babas, brujos, fantasmas, orcos…) que persiguen al jugador (más y más agresivos de noche) + proyectiles de combate.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { height, zoneAt, PLACES } from './world.js';
 import { glowTexture } from './particles.js';
 
-const KINDS = {
-  minion:  { model: 'Skeleton_Minion',  hp: 34, dmg: 9,  speed: 4.2, chase: 3.6, range: 1.9, xp: 6,  scale: 1.0, crystals: [1, 2] },
-  warrior: { model: 'Skeleton_Warrior', hp: 90, dmg: 16, speed: 4.8, chase: 4.4, range: 2.2, xp: 18, scale: 1.25, crystals: [3, 5], heavy: 0.35, slam: 3.2 },
-  mage:    { model: 'Skeleton_Minion',  hp: 30, dmg: 11, speed: 4.0, chase: 3.8, range: 13, xp: 12, scale: 1.0, crystals: [2, 3], ranged: true, tint: '#b48cff', eye: '#c06aff' },
-  captain: { model: 'Skeleton_Warrior', hp: 340, dmg: 22, speed: 5.2, chase: 4.8, range: 2.8, xp: 70, scale: 1.7, crystals: [14, 20], heavy: 0.5, slam: 4.4, elite: true, tint: '#ffd9a0', eye: '#ffb020' },
+// familias de animaciones de los monstruos (Quaternius, CC0)
+const FAM = {
+  blob: { idle: 'Idle', idleC: 'Idle', walk: 'Walk', run: 'Walk', atk: 'Bite_Front', heavy: 'Bite_Front', taunt: 'Jump', cast: 'Bite_Front', hit: 'HitRecieve', death: 'Death', spawn: 'Jump' },
+  fly:  { idle: 'Flying_Idle', idleC: 'Flying_Idle', walk: 'Flying_Idle', run: 'Fast_Flying', atk: 'Headbutt', heavy: 'Punch', taunt: 'Punch', cast: 'Punch', hit: 'HitReact', death: 'Death', spawn: 'Flying_Idle' },
+  hum:  { idle: 'Idle', idleC: 'Idle', walk: 'Walk', run: 'Run', atk: 'Weapon', heavy: 'Weapon', taunt: 'Jump', cast: 'Punch', hit: 'HitReact', death: 'Death', spawn: 'Jump' },
 };
+// scale = tamaño (1 ≈ 2 m de alto); hover = vuela a esa altura
+const KINDS = {
+  hongo:     { name: 'Hongo saltarín',   model: 'Mushnub',          fam: 'blob', hp: 30, dmg: 8,  speed: 4.0, chase: 3.6, range: 1.7, xp: 6,  scale: 0.62, crystals: [1, 2] },
+  pinchudo:  { name: 'Pinchudo',         model: 'Green_Spiky_Blob', fam: 'blob', hp: 44, dmg: 10, speed: 3.6, chase: 3.3, range: 1.8, xp: 8,  scale: 0.6,  crystals: [1, 3] },
+  baba:      { name: 'Baba rosa',        model: 'Pink_Slime',       fam: 'blob', hp: 26, dmg: 8,  speed: 4.4, chase: 3.9, range: 1.6, xp: 5,  scale: 0.5,  crystals: [1, 2] },
+  murcielago:{ name: 'Murcielaguito',    model: 'Goleling',         fam: 'fly',  hp: 22, dmg: 7,  speed: 5.2, chase: 5.0, range: 1.7, xp: 6,  scale: 0.45, crystals: [1, 2], hover: 1.3 },
+  diablillo: { name: 'Diablillo',        model: 'Demon',            fam: 'fly',  hp: 34, dmg: 10, speed: 5.0, chase: 4.6, range: 1.9, xp: 9,  scale: 0.7,  crystals: [2, 3], hover: 0.8 },
+  fantasma:  { name: 'Fantasma',         model: 'Ghost',            fam: 'fly',  hp: 46, dmg: 12, speed: 4.2, chase: 4.0, range: 2.0, xp: 12, scale: 0.85, crystals: [2, 4], hover: 0.5, ghost: true },
+  brujo:     { name: 'Brujito',          model: 'Wizard',           fam: 'blob', hp: 30, dmg: 11, speed: 4.0, chase: 3.8, range: 13, xp: 12, scale: 0.72, crystals: [2, 3], ranged: true },
+  mascara:   { name: 'Máscara tribal',   model: 'Tribal',           fam: 'fly',  hp: 34, dmg: 12, speed: 4.2, chase: 4.0, range: 13, xp: 13, scale: 0.85, crystals: [2, 4], ranged: true, hover: 0.7 },
+  sapo:      { name: 'Sapo guerrero',    model: 'Frog',             fam: 'hum',  hp: 88, dmg: 15, speed: 4.6, chase: 4.2, range: 2.1, xp: 18, scale: 0.9,  crystals: [3, 5], heavy: 0.35, slam: 3.2 },
+  duende:    { name: 'Duende del garrote', model: 'Blue_Demon',     fam: 'hum',  hp: 92, dmg: 16, speed: 4.8, chase: 4.4, range: 2.2, xp: 18, scale: 1.0,  crystals: [3, 5], heavy: 0.35, slam: 3.2 },
+  orco:      { name: 'Orco',             model: 'Orc',              fam: 'hum',  hp: 110, dmg: 18, speed: 4.6, chase: 4.2, range: 2.3, xp: 22, scale: 1.1, crystals: [4, 6], heavy: 0.4, slam: 3.4 },
+  reyhongo:  { name: 'Rey Hongo',        model: 'Mushroom_King',    fam: 'hum',  hp: 340, dmg: 22, speed: 5.0, chase: 4.6, range: 2.9, xp: 70, scale: 1.65, crystals: [14, 20], heavy: 0.5, slam: 4.4, elite: true, title: 'Rey Hongo' },
+  jefeorco:  { name: 'Jefe Orco',        model: 'Orc',              fam: 'hum',  hp: 380, dmg: 24, speed: 5.2, chase: 4.8, range: 3.0, xp: 80, scale: 1.75, crystals: [16, 22], heavy: 0.5, slam: 4.6, elite: true, title: 'Jefe Orco', tint: '#c8a0ff' },
+};
+export const MONSTER_MODELS = [...new Set(Object.values(KINDS).map(k => k.model))];
+// qué monstruos aparecen en cada zona (de noche se suman los fantasmas y murciélagos)
+const POOL = {
+  planta: ['hongo', 'hongo', 'pinchudo', 'brujo', 'duende'],
+  agua:   ['baba', 'baba', 'sapo', 'brujo', 'hongo'],
+  fuego:  ['diablillo', 'diablillo', 'mascara', 'orco'],
+  tierra: ['pinchudo', 'pinchudo', 'orco', 'duende', 'brujo'],
+  viento: ['murcielago', 'pinchudo', 'mascara', 'duende'],
+};
+const NIGHT_POOL = ['fantasma', 'fantasma', 'murcielago'];
+const SIZE = {};   // altura del modelo original (para escalar a cada monstruo)
 const STATUS_COL = { burn: new THREE.Color('#ff7a2a'), slow: new THREE.Color('#7fdcff'), stun: new THREE.Color('#fff36a') };
 
 class Enemy {
   constructor(game, kind, gltf, pos) {
-    this.game = game; this.k = KINDS[kind]; this.kind = kind;
-    this.model = skClone(gltf.scene); this.model.scale.setScalar(this.k.scale);
+    this.game = game; this.k = KINDS[kind]; this.kind = kind; this.A = FAM[this.k.fam];
+    if (!SIZE[this.k.model]) { const b = new THREE.Box3().setFromObject(gltf.scene); SIZE[this.k.model] = { h: b.max.y - b.min.y, y0: b.min.y }; }
+    const sz = SIZE[this.k.model], sc = this.k.scale * 2 / sz.h;
+    this.inner = skClone(gltf.scene); this.inner.scale.setScalar(sc); this.inner.position.y = -sz.y0 * sc;
+    this.model = new THREE.Group(); this.model.add(this.inner); this.hover = this.k.hover || 0;
     // materiales propios por enemigo (para el destello al recibir golpes y los tintes de cada clase)
     this.mats = [];
     this.model.traverse(o => {
       if (!o.isMesh) return;
-      o.castShadow = true; if (/Arrow|Crossbow|Quiver|Staff|Shield_Large/.test(o.name)) o.visible = false;
+      o.castShadow = true; o.frustumCulled = false;
       if (!o.material) return;
-      o.material = o.material.clone();
-      if (/Eyes/.test(o.name)) { o.material.emissive = new THREE.Color(this.k.eye || '#ff3a2a'); o.material.emissiveIntensity = 3; return; }
-      if (this.k.tint) o.material.color.multiply(new THREE.Color(this.k.tint));
-      if (o.material.emissive) this.mats.push(o.material);
+      const list = (Array.isArray(o.material) ? o.material : [o.material]).map(m => {
+        m = m.clone();
+        if (this.k.tint) m.color.multiply(new THREE.Color(this.k.tint));
+        if (this.k.ghost) { m.transparent = true; m.opacity = 0.78; m.emissive = new THREE.Color('#6a5aa8'); m.emissiveIntensity = 0.5; }
+        if (m.emissive) this.mats.push(m);
+        return m;
+      });
+      o.material = Array.isArray(o.material) ? list : list[0];
     });
     this.flash = 0; this.st = { burn: 0, slow: 0, stun: 0, burnDps: 0 }; this.timers = []; this.atkN = 0;
-    this.mixer = new THREE.AnimationMixer(this.model); this.actions = {};
-    for (const c of gltf.animations) this.actions[c.name] = this.mixer.clipAction(c);
-    for (const n of ['1H_Melee_Attack_Chop', 'Hit_A', 'Death_C_Skeletons', 'Spawn_Ground_Skeletons', 'Taunt']) { const a = this.actions[n]; if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+    this.mixer = new THREE.AnimationMixer(this.inner); this.actions = {};
+    // nombres de clips genéricos -> clips reales del modelo
+    const A = this.A, roles = { Idle: A.idle, Idle_Combat: A.idleC, Walking_D_Skeletons: A.walk, Running_C: A.run, '1H_Melee_Attack_Chop': A.atk, Taunt: A.taunt, Unarmed_Melee_Attack_Punch_A: A.cast, Hit_A: A.hit, Death_C_Skeletons: A.death, Spawn_Ground_Skeletons: A.spawn };
+    const byName = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
+    for (const [role, real] of Object.entries(roles)) { const c = byName[real] || byName[A.idle] || gltf.animations[0]; this.actions[role] = this.mixer.clipAction(c, this.inner); }
+    for (const n of ['1H_Melee_Attack_Chop', 'Hit_A', 'Death_C_Skeletons', 'Spawn_Ground_Skeletons', 'Taunt', 'Unarmed_Melee_Attack_Punch_A']) { const a = this.actions[n]; if (a && n !== 'Spawn_Ground_Skeletons' || (a && A.spawn !== A.idle)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     this.mixer.addEventListener('finished', (e) => { if (e.action === this.oneShot) this.oneShot = null; });
     this.pos = pos.clone(); this.pos.y = height(pos.x, pos.z); this.home = pos.clone();
     this.hp = this.k.hp * (1 + game.dangerLevel * 0.15); this.maxHp = this.hp; this.state = 'spawn'; this.t = 0; this.atkCd = 1; this.facing = Math.random() * 6;
     this.vel = new THREE.Vector3(); this.wanderT = 0; this.wanderTarget = this.pos.clone();
     this.model.position.copy(this.pos);
     game.scene.add(this.model);
-    this.play('Spawn_Ground_Skeletons', true); this.lock = 1.6;
+    if (this.A.spawn !== this.A.idle) this.play('Spawn_Ground_Skeletons', true); else this.play('Idle'); this.lock = 0.9; this.spawnPop = 0;
+    game.particles?.burst(this.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 18, { color: new THREE.Color('#d8c8ff'), size: 0.6, spread: 0.6, vel: [0, 2, 0], velRand: 2, life: 0.6 });
     // barra de vida
     const bg = new THREE.SpriteMaterial({ color: 0x000000, opacity: 0.5, transparent: true, depthTest: false });
     const fg = new THREE.SpriteMaterial({ color: 0xff4a4a, depthTest: false });
@@ -47,13 +85,13 @@ class Enemy {
     if (this.k.elite) {
       this.barBg.scale.set(2.6, 0.2, 1); this.barFg.scale.set(2.54, 0.15, 1); this.barFg.position.x = -1.27; fg.color.set('#ffb020');
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-      x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.lineWidth = 7; x.strokeStyle = 'rgba(30,10,0,.9)'; x.strokeText('Capitán', 128, 42); x.fillStyle = '#ffd36a'; x.fillText('Capitán', 128, 42);
+      x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.lineWidth = 7; x.strokeStyle = 'rgba(30,10,0,.9)'; x.strokeText(this.k.title, 128, 42); x.fillStyle = '#ffd36a'; x.fillText(this.k.title, 128, 42);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); tag.scale.set(2.4, 0.6, 1); tag.position.y = 0.45; this.bar.add(tag);
       this.bar.visible = true;
       // aura de élite
       this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff9a20, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
-      this.aura.scale.setScalar(6); this.aura.position.y = 1.5; this.model.add(this.aura);
+      this.aura.scale.setScalar(4 * this.k.scale); this.aura.position.y = 1.0 * this.k.scale; this.model.add(this.aura);
     }
   }
   later(t, fn) { this.timers.push({ t, fn }); }
@@ -73,7 +111,7 @@ class Enemy {
     if (this.state === 'dead') return;
     dmg = Math.max(1, Math.round(dmg));
     this.hp -= dmg; this.bar.visible = true; this.aggro = true; this.flash = 1;
-    this.game.fx?.number(this.pos.clone().setY(this.pos.y + (this.k.scale - 1) * 1.5), dmg, o.crit ? 'crit' : o.dot ? 'dot' : 'hit');
+    this.game.fx?.number(this.pos.clone().setY(this.pos.y + (this.k.scale - 1) * 1.5 + this.hover), dmg, o.crit ? 'crit' : o.dot ? 'dot' : 'hit');
     const k = this.pos.clone().sub(from).setY(0); if (k.lengthSq() < 0.01) k.set(Math.random() - 0.5, 0, Math.random() - 0.5);
     const kb = (o.knock ?? 4) * (this.k.elite ? 0.3 : 1); if (kb > 0) this.knock = k.normalize().multiplyScalar(kb);
     if (o.lift && !this.k.elite) this.lift = Math.max(this.lift || 0, o.lift);
@@ -96,7 +134,7 @@ class Enemy {
       for (const m of this.mats) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = this.flash * 0.9; }
     }
     // estados alterados
-    const P = this.game.particles, head = this.pos.clone().add(new THREE.Vector3(0, 2.3 * this.k.scale, 0));
+    const P = this.game.particles, head = this.pos.clone().add(new THREE.Vector3(0, 1.8 * this.k.scale + this.hover, 0));
     for (const kk of ['burn', 'slow', 'stun']) if (this.st[kk] > 0) this.st[kk] = Math.max(0, this.st[kk] - dt);
     if (this.state !== 'dead') {
       if (this.st.burn > 0) {
@@ -114,11 +152,12 @@ class Enemy {
       return;
     }
     if (this.state === 'spawn' && this.lock <= 0) this.state = 'idle';
-    const pl = this.game.player;
+    // las papoias distraen a los monstruos: si hay una cerca, la persiguen a ella
+    const PL = this.game.player, pl = this.game.commands?.decoy(this) || PL;
     const d = this.pos.distanceTo(pl.pos);
     const sight = (night > 0.5 ? 34 : 22) + (this.aggro ? 20 : 0);
     let move = new THREE.Vector3();
-    if (this.state !== 'spawn' && !pl.dead && d < sight && !this.game.inSafeZone(pl.pos)) {
+    if (this.state !== 'spawn' && !pl.dead && d < sight && !this.game.inSafeZone(PL.pos)) {
       this.state = 'chase';
       const to = pl.pos.clone().sub(this.pos).setY(0);
       this.facing = Math.atan2(to.x, to.z);
@@ -183,8 +222,10 @@ class Enemy {
       if (this.st.stun > 0) this.play('Idle_Combat'); else this.play(sp > 3 ? 'Running_C' : sp > 0.4 ? 'Walking_D_Skeletons' : (this.state === 'chase' ? 'Idle_Combat' : 'Idle'));
     }
     this.model.position.copy(this.pos);
+    if (this.hover && this.state !== 'dead') this.model.position.y += this.hover + Math.sin(this.t * 2.2) * 0.15;
+    if (this.spawnPop < 1) { this.spawnPop = Math.min(1, this.spawnPop + dt * 2.5); const k = this.spawnPop; this.model.scale.setScalar(k < 1 ? Math.max(0.05, k) * (1 + Math.sin(k * Math.PI) * 0.25) : 1); }
     const cur = this.model.rotation.y; let dr = this.facing - cur; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); this.model.rotation.y = cur + dr * Math.min(1, dt * 10);
-    this.bar.position.copy(this.pos).add(new THREE.Vector3(0, 2.9 * this.k.scale, 0));
+    this.bar.position.copy(this.pos).add(new THREE.Vector3(0, 2.3 * this.k.scale + 0.5 + this.hover, 0));
     this.barFg.scale.x = (this.k.elite ? 2.54 : 1.36) * Math.max(0, this.hp / this.maxHp);
   }
   dispose() { this.cancelHeavy(); this.game.scene.remove(this.model); this.game.scene.remove(this.bar); }
@@ -203,27 +244,30 @@ export class Enemies {
     this.spawnT -= dt; this.capT = Math.max(0, (this.capT || 0) - dt);
     const alive = this.list.filter(e => e.state !== 'dead').length;
     const max = Math.round(night > 0.5 ? 11 : 5);
-    if (this.spawnT <= 0 && !g.cinematic) {
+    if (this.spawnT <= 0 && !g.cinematic && !g.commands?.sakuraOn) {
       this.spawnT = night > 0.5 ? 4 : 8;
       if (alive < max) {
         for (let tries = 0; tries < 10; tries++) {
           const a = Math.random() * 6.28, r = 26 + Math.random() * 22;
           const p = pl.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
           if (height(p.x, p.z) < 1.5 || g.inSafeZone(p, 34)) continue;
-          const rr = Math.random();
-          let kind = (night > 0.5 && rr < 0.2) || (zoneAt(p.x, p.z) === 'fuego' && rr < 0.3) ? 'warrior' : rr > (night > 0.5 ? 0.72 : 0.8) ? 'mage' : 'minion';
-          const hasCap = this.list.some(e => e.kind === 'captain' && e.state !== 'dead');
-          if (night > 0.5 && !hasCap && (this.capT || 0) <= 0 && Math.random() < 0.14) { kind = 'captain'; this.capT = 90; g.ui.toast('<b>¡Un Capitán esqueleto</b> ronda en la noche!', true); g.audio.alarm?.(); }
+          const zn = zoneAt(p.x, p.z), pool = [...(POOL[zn] || POOL.planta), ...(night > 0.5 ? NIGHT_POOL : [])];
+          let kind = pool[Math.floor(Math.random() * pool.length)];
+          const hasCap = this.list.some(e => e.k.elite && e.state !== 'dead');
+          if (night > 0.5 && !hasCap && (this.capT || 0) <= 0 && Math.random() < 0.14) {
+            kind = zn === 'planta' || zn === 'agua' ? 'reyhongo' : 'jefeorco'; this.capT = 90;
+            g.ui.toast(`<b>¡${KINDS[kind].title}</b> ronda en la noche!`, true); g.audio.alarm?.();
+          }
           const e = this.spawn(kind, p);
-          // los mobs vienen en pequeños grupos de noche
-          if (night > 0.5 && kind === 'minion' && Math.random() < 0.4) this.spawn('minion', p.clone().add(new THREE.Vector3(2, 0, 1.5)));
+          // los más pequeños vienen en grupitos
+          if (KINDS[kind].scale < 0.65 && Math.random() < (night > 0.5 ? 0.5 : 0.3)) this.spawn(kind, p.clone().add(new THREE.Vector3(2, 0, 1.5)));
           void e;
           break;
         }
       }
     }
     for (const e of this.list) {
-      if (e.pos.distanceTo(pl.pos) > (e.kind === 'captain' ? 160 : 110) && e.state !== 'dead') e.remove = true;
+      if (e.pos.distanceTo(pl.pos) > (e.k.elite ? 160 : 110) && e.state !== 'dead') e.remove = true;
       e.update(dt, night);
     }
     this.list = this.list.filter(e => { if (e.remove) { e.dispose(); return false; } return true; });

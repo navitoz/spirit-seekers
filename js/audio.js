@@ -47,8 +47,48 @@ export class Audio {
     this.rainG = c.createGain(); this.rainG.gain.value = 0; s.connect(f); f.connect(this.rainG); this.rainG.connect(this.mus); s.start();
   }
   setRain(v) { if (this.rainG) this.rainG.gain.value = v * 0.16; }
-  setNight(n) { if (this.amb) this.amb.gain.value = 0.03 + n * 0.02; }
+  setNight(n) { if (this.amb) this.amb.gain.value = (0.03 + n * 0.02) * (this.duck ? 0.12 : 1); }
   toggle() { this.on = !this.on; if (this.master) this.master.gain.value = this.on ? 0.6 * (this.vols?.[0] ?? 0.8) : 0; return this.on; }
+  chirp(delay = 0) { this.tone(1900, 0.09, 'sine', 0.07, 700, delay); this.tone(2300, 0.08, 'sine', 0.05, 500, delay + 0.1); }
+  papoias() { [880, 1175, 1318, 1568, 1760].forEach((f, i) => { this.tone(f, 0.12, 'triangle', 0.06, 300, i * 0.07); }); this.tone(660, 0.3, 'sine', 0.05, 600, 0.4); }
+  dance() { [523, 659, 784, 659, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.05, 0, i * 0.09)); }
+  // música tranquila del mundo sakura: acordes suaves + campanitas en escala pentatónica con eco
+  sakuraStart() {
+    if (!this.ctx) return; this.sakuraStop(true);
+    const c = this.ctx, t0 = c.currentTime + 0.1, out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(0.9, t0 + 2.5); out.connect(this.mus);
+    const dl = c.createDelay(1); dl.delayTime.value = 0.42; const fb = c.createGain(); fb.gain.value = 0.38; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+    dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(out);
+    const nodes = [];
+    const note = (f, t, dur, vol, type = 'sine', att = 0.015, wet = true) => {
+      const o = c.createOscillator(), e = c.createGain(); o.type = type; o.frequency.value = f;
+      e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(vol, t + att); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(e); e.connect(out); if (wet) e.connect(dl); o.start(t); o.stop(t + dur + 0.1); nodes.push(o);
+    };
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    // D - Bm - G - A (re mayor), 4 s cada uno
+    const chords = [[50, 57, 62, 66], [47, 54, 62, 66], [43, 55, 62, 67], [45, 57, 61, 64]];
+    const penta = [62, 64, 66, 69, 71, 74, 76, 78, 81];
+    const beat = 0.5; let idx = 4;
+    for (let bar = 0; bar < 9; bar++) {
+      const tb = t0 + bar * 4, ch = chords[bar % 4];
+      ch.forEach((m, i) => { note(hz(m), tb + i * 0.04, 4.6, i === 0 ? 0.05 : 0.028, i === 0 ? 'sine' : 'triangle', 0.9, i > 0); });
+      // arpegio muy suave
+      [0, 1, 2, 3, 2, 1].forEach((k, i) => note(hz(ch[k] + 12), tb + i * 0.66, 1.4, 0.018, 'sine', 0.01));
+      for (let b = 0; b < 8; b++) {
+        if (Math.random() < 0.35 || (bar === 0 && b < 2)) continue;
+        idx = Math.max(0, Math.min(penta.length - 1, idx + Math.round((Math.random() - 0.5) * 3.2)));
+        const tt = tb + b * beat, f = hz(penta[idx] + 12);
+        note(f, tt, 1.6, 0.05, 'sine', 0.008); note(f * 2, tt, 0.6, 0.012, 'sine', 0.005);
+      }
+    }
+    this.sak = { out, nodes };
+  }
+  sakuraStop(now = false) {
+    if (!this.sak || !this.ctx) return; const { out, nodes } = this.sak, t = this.ctx.currentTime; this.sak = null;
+    out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), t); out.gain.exponentialRampToValueAtTime(0.0001, t + (now ? 0.05 : 2.5));
+    setTimeout(() => { nodes.forEach(o => { try { o.stop(); } catch (e) { /* ya parado */ } }); out.disconnect(); }, now ? 100 : 2700);
+  }
   jump() { this.tone(320, 0.15, 'triangle', 0.08, 200); }
   land() { this.noise(0.12, 0.12, 300); }
   whoosh() { this.noise(0.3, 0.12, 900); }

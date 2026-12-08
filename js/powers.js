@@ -20,7 +20,7 @@ export class FX {
   number(pos, val, kind = 'hit') {
     if (!this.layer || this.game.settings?.numbers === false) return;
     const el = document.createElement('div'); el.className = 'num ' + kind;
-    el.textContent = kind === 'dodge' ? '¡Esquiva!' : kind === 'heal' ? '+' + Math.round(val) : Math.round(val);
+    el.textContent = typeof val === 'string' ? val : kind === 'dodge' ? '¡Esquiva!' : kind === 'heal' ? '+' + Math.round(val) : Math.round(val);
     this.layer.appendChild(el);
     this.nums.push({ el, pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8)), t: 0, vx: (Math.random() - 0.5) * 40 });
     while (this.nums.length > 40) this.nums.shift().el.remove();

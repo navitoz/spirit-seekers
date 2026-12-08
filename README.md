@@ -1,11 +1,11 @@
 # Spirit Seekers
 
-Juego 3D de exploración en el navegador: recorre una isla mágica, captura espíritus con tu extractor y pelea contra esqueletos.
+Juego 3D de exploración en el navegador: recorre una isla mágica, captura espíritus con tu extractor y pelea contra monstruos.
 
 ## Parte 1 — Valle Verde
 - Elige a **Navi** (mejor movilidad) o **Valo** (mejor amistad).
 - Isla con 5 zonas: Bosque Raíz, Lago Espejo, Cumbre Ardiente, Colinas Pétreas y Pradera Susurrante.
-- Ciclo de día y noche: de noche los espíritus brillan con su aura y salen más esqueletos.
+- Ciclo de día y noche: de noche los espíritus brillan con su aura y salen más monstruos.
 - 13 especies de espíritus (común, raro, épico, legendario) y variantes brillantes ✦.
 - Captura con el extractor, equipo de 3 espíritus que te siguen y pelean contigo.
 - 3 cofres secretos, enciclopedia, mini cinemáticas y guardado automático.
@@ -16,7 +16,7 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - Disparo cargado (mantén el clic): atraviesa enemigos y explota.
 - Estados: quemadura, lentitud y aturdimiento. Números de daño, destellos y temblor de cámara.
 - Esquiva perfecta (Q justo antes del golpe) con cámara lenta.
-- Nuevos enemigos: esqueleto mago (ataca a distancia), golpe fuerte del guerrero con aviso en el suelo y el **Capitán** nocturno.
+- Enemigos con ataques a distancia, golpe fuerte con aviso en el suelo y jefes nocturnos.
 - Gráficos renovados: árboles suaves, caminos, agua con espuma, mariposas, humo, campamento con faroles y filtro de color.
 
 ## Parte 3 (actual) — Crecimiento
@@ -34,11 +34,19 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Texturas en todo el mundo** (hechas con código): pasto, tierra, arena, roca en las pendientes, corteza, musgo, tela de la tienda y madera, con relieve.
 - **Árboles con hojas de verdad**: copas con cientos de racimos de hojas, pinos con ramas de agujas, arbustos frondosos.
 - **Agua mejorada**: olas pequeñas en dos direcciones, luz ondulante (cáusticas) en el fondo del lago y **se puede nadar** (con ondas y salpicaduras).
-- **Navi y Valo nuevos**: personajes con cara, pelo y traje de explorador, en estilo caricatura, con animaciones de correr, rodar, lanzar, nadar y más.
+- **Navi y Valo en estilo anime chibi**: cabeza grande, ojos brillantes que parpadean, pelo con mechones que se mueven, abrigo de mago y varita/bastón con cristal.
+
+## Novedades — Bailes, chat secreto y monstruos
+- **Bailar (B)**: cada vez que pulsas cambia el baile (Fiesta, Brazos arriba, Giro mágico, Paso lateral).
+- **Chat de comandos (T)** — escribe y pulsa Enter:
+  - `/poderpollal` → un **pollito bebé azul gigante** te protege 15 s con una burbuja-escudo y aplasta a los monstruos (cada 60 s).
+  - `/papoialataque` → **Pipo, Mimi, Tuti, Lulu y Bobo**, 5 papoias diminutas que distraen a los monstruos y te defienden hasta caer (cada 45 s).
+  - `/13.07.24` → te lleva al **Rincón Sakura**: isla de cerezos en flor al atardecer con música tranquila, donde Navi y Valo están juntos. Te cura por completo y sube un nivel a todos tus espíritus. Dura 30 s (cada 10 min).
+- **Monstruos variados por zona**: hongos saltarines, pinchudos, babas rosas, murcielaguitos, diablillos, brujitos y máscaras tribales (atacan a distancia), sapos guerreros, duendes del garrote, orcos, fantasmas de noche y los jefes **Rey Hongo** y **Jefe Orco**.
 - **Ajustes** (P → Ajustes): sensibilidad del ratón, invertir eje, campo de visión, cambiar teclas, calidad (Baja/Media/Alta/Ultra), volumen y más.
 
 ## Controles
-WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre / acariciar · Tab enciclopedia · P pausa
+WASD moverse · Shift correr · Espacio saltar · Q esquivar · Clic izq. disparar (mantén para cargar) · 1 2 3 poderes · R combo · E (mantener) capturar · F abrir cofre / acariciar · Tab enciclopedia · B bailar · T chat de comandos · P pausa
 
 ## Cómo jugarlo en tu PC
 Sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.server`) y abre `index.html`.
@@ -46,5 +54,5 @@ Sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.
 ## Créditos
 - Motor 3D: [three.js](https://threejs.org) (MIT).
 - Navi y Valo: Universal Base Characters, Modular Character Outfits y Universal Animation Library de Quaternius (CC0) — quaternius.com
-- Esqueletos enemigos: KayKit de Kay Lousberg (CC0) — www.kaylousberg.com
+- Monstruos: Ultimate Monsters de Quaternius (CC0) — quaternius.com
 - Espíritus, mundo, efectos y sonido: hechos con código para este juego.

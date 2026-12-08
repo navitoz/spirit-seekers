@@ -5,6 +5,7 @@ export const ACTIONS = [
   ['forward', 'Avanzar', 'KeyW'], ['back', 'Retroceder', 'KeyS'], ['left', 'Izquierda', 'KeyA'], ['right', 'Derecha', 'KeyD'],
   ['run', 'Correr', 'ShiftLeft'], ['jump', 'Saltar', 'Space'], ['dodge', 'Esquivar', 'KeyQ'], ['capture', 'Capturar (mantener)', 'KeyE'],
   ['interact', 'Abrir cofre / Acariciar', 'KeyF'], ['combo', 'Combo', 'KeyR'],
+  ['dance', 'Bailar', 'KeyB'], ['chat', 'Chat de comandos', 'KeyT'],
   ['p1', 'Poder 1', 'Digit1'], ['p2', 'Poder 2', 'Digit2'], ['p3', 'Poder 3', 'Digit3'], ['hint', 'Mostrar ayuda', 'KeyH'],
 ];
 
