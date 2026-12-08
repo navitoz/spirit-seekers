@@ -24,6 +24,22 @@ const CHESTS = [
   { id: 'c3', pos: CHEST_SPOTS[2], spirit: 'cefiro', crystals: 20, hint: 'al borde de la pradera' },
 ];
 
+// Los modelos vienen como glTF en JSON con el búfer en base64; aquí se rearman como GLB en memoria.
+function embeddedToGlb(json) {
+  const uri = json.buffers[0].uri; delete json.buffers[0].uri;
+  const raw = atob(uri.slice(uri.indexOf(',') + 1)); const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  let js = new TextEncoder().encode(JSON.stringify(json));
+  const jpad = (4 - js.length % 4) % 4, bpad = (4 - bin.length % 4) % 4;
+  const total = 12 + 8 + js.length + jpad + 8 + bin.length + bpad;
+  const out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, js.length + jpad, true); dv.setUint32(16, 0x4E4F534A, true); u8.set(js, 20); u8.fill(0x20, 20 + js.length, 20 + js.length + jpad);
+  let o = 20 + js.length + jpad;
+  dv.setUint32(o, bin.length + bpad, true); dv.setUint32(o + 4, 0x004E4942, true); u8.set(bin, o + 8);
+  return out;
+}
+
 class Game {
   constructor() {
     this.canvas = $('c');
@@ -78,7 +94,13 @@ class Game {
     const loader = new GLTFLoader();
     const files = ['Mage', 'Rogue', 'Skeleton_Minion', 'Skeleton_Warrior'];
     const prog = {}; const upd = () => { const v = Object.values(prog); $('loadbar').style.width = (v.reduce((a, b) => a + b, 0) / files.length * 85) + '%'; };
-    const gl = await Promise.all(files.map(f => new Promise((res, rej) => loader.load(`models/${f}.glb`, res, (e) => { prog[f] = e.total ? e.loaded / e.total : 0.5; upd(); }, rej))));
+    const gl = await Promise.all(files.map(async (f) => {
+      const json = await (await fetch(`models/${f}.gltf.json`)).json();
+      prog[f] = 0.8; upd();
+      const res = await new Promise((res, rej) => loader.parse(embeddedToGlb(json), '', res, rej));
+      prog[f] = 1; upd();
+      return res;
+    }));
     this.gltf = Object.fromEntries(files.map((f, i) => [f, gl[i]]));
     $('loadtxt').textContent = 'Creando la isla…';
     await new Promise(r => setTimeout(r, 30));
@@ -598,6 +620,11 @@ class Game {
   }
 }
 
-const game = new Game();
-window.__game = game; game.Spirit = Spirit;
-game.load().catch(err => { console.error(err); $('loadtxt').textContent = 'No se pudo cargar el juego: ' + err.message; });
+let game = null;
+try { game = new Game(); } catch (err) {
+  $('loadtxt').textContent = 'Tu navegador no pudo iniciar los gráficos 3D (WebGL). Prueba en Chrome o Edge actualizados y con la aceleración por hardware activada.';
+}
+if (game) {
+  window.__game = game; game.Spirit = Spirit;
+  game.load().catch(err => { console.error(err); $('loadtxt').textContent = 'No se pudo cargar el juego: ' + err.message; });
+}
