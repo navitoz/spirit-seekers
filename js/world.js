@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fbm, perlin, rng, smooth, lerp, clamp } from './noise.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { detailTex, leafTex, texturize, TRI_GLSL, TRI_VERT } from './textures.js';
+import { detailTex, leafTex, texturize, TRI_GLSL, TRI_VERT, STYLE } from './textures.js';
 
 export const R = 190;           // radio de la isla
 export const SIZE = 480;        // tamaño del terreno
@@ -157,10 +157,10 @@ export class World {
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: STYLE.clay ? 0.78 : 0.92, metalness: 0 });
     // detalle: variación de color suave para que el suelo no se vea plano
     const U = this.uniforms;
-    m.onBeforeCompile = (sh) => {
+    if (!STYLE.clay) m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOver = U.uOver; sh.uniforms.uWet = U.uWet;
       sh.uniforms.tGrass = { value: detailTex('grass') }; sh.uniforms.tDirt = { value: detailTex('dirt') }; sh.uniforms.tRock = { value: detailTex('rock') }; sh.uniforms.tSand = { value: detailTex('sand') };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vTW; varying vec3 vTN;')
@@ -401,7 +401,7 @@ export class World {
 
     // copa de árbol suave: varias esferas deformadas con degradado (oscuro abajo, claro arriba)
     const blob = (rad, x, y, z, seed) => {
-      const g = new THREE.SphereGeometry(rad, 14, 10);
+      const g = STYLE.clay ? new THREE.SphereGeometry(rad, 9, 7) : new THREE.SphereGeometry(rad, 14, 10);
       const p = g.attributes.position, col = new Float32Array(p.count * 3);
       for (let i = 0; i < p.count; i++) {
         const v = new THREE.Vector3().fromBufferAttribute(p, i);
@@ -562,9 +562,9 @@ export class World {
     for (const t of spots.round) { const rr = r(); t.col = pick(leafColors.round.slice(0, t.zn === 'planta' && rr < 0.14 ? 7 : 4)).offsetHSL((r() - 0.5) * 0.03, 0, (r() - 0.5) * 0.06); }
     for (const t of spots.pine) t.col = pick(leafColors.pine);
     makeInst(roundCrown, leafMat, spots.round, (t) => t.col);
-    makeInst(roundCards, roundLeafMat, spots.round, (t) => t.col);
+    if (!STYLE.clay) makeInst(roundCards, roundLeafMat, spots.round, (t) => t.col);
     makeInst(pineG, leafMat, spots.pine, (t) => t.col);
-    makeInst(pineCards, pineLeafMat, spots.pine, (t) => t.col.clone().multiplyScalar(1.1));
+    if (!STYLE.clay) makeInst(pineCards, pineLeafMat, spots.pine, (t) => t.col.clone().multiplyScalar(1.1));
     makeInst(deadG, texturize(new THREE.MeshStandardMaterial({ color: 0x3b2a24, vertexColors: true }), 'bark'), spots.dead);
 
     // Arbustos
@@ -579,8 +579,8 @@ export class World {
     }
     for (const b of bushes) b.col = pick(b.zn === 'viento' ? ['#8fcf4f', '#a3d95a'] : ['#3f9a3c', '#4fa843', '#5cb043', '#3a8a46']).offsetHSL(0, 0, (r() - 0.5) * 0.06);
     darken(bushG, 0.8);
-    makeInst(bushG, leafMat, bushes, (t) => t.col);
-    makeInst(leafCards([[0.9, 0, 0.55, 0], [0.7, 0.7, 0.45, 0.2], [0.65, -0.6, 0.4, -0.2]], 46, 0.95, 21, { flatY: true }), roundLeafMat, bushes, (t) => t.col, false);
+    makeInst(bushG, leafMat, bushes, (t) => t.col, !STYLE.clay);
+    if (!STYLE.clay) makeInst(leafCards([[0.9, 0, 0.55, 0], [0.7, 0.7, 0.45, 0.2], [0.65, -0.6, 0.4, -0.2]], 46, 0.95, 21, { flatY: true }), roundLeafMat, bushes, (t) => t.col, false);
     // bayas en algunos arbustos
     const berryG = new THREE.SphereGeometry(0.09, 8, 6);
     const berries = [];
@@ -647,7 +647,7 @@ export class World {
     this.addWind(grassMat, 0.35, 1.8);
     const grass = [];
     const tc = new THREE.Color();
-    for (let i = 0; i < 120000 && grass.length < 34000; i++) {
+    for (let i = 0; i < 120000 && grass.length < (STYLE.clay ? 11000 : 34000); i++) {
       const x = (r() - 0.5) * SIZE * 0.8, z = (r() - 0.5) * SIZE * 0.8, h = height(x, z);
       if (h < 1.8) continue;
       const zn = zoneAt(x, z);

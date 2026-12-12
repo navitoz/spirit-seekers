@@ -55,6 +55,11 @@ Juego 3D de exploración en el navegador: recorre una isla mágica, captura esp�
 - **Jefe final: Rey Hongo Corrompido** (≈8 m) con barra de vida arriba, música propia y 3 fases: barrido, salto aplastante, **ondas** (¡salta para esquivarlas!), abanico de esporas, invoca súbditos y, enfurecido, lluvia de rocas.
 - Recompensas: ◆ cristales, pasteles y galletas, XP para el equipo y el espíritu **mítico Raíztral**, que solo nace del corazón de la cueva. Luego un portal te devuelve al valle.
 
+## Estilo plastilina y música (v0.7)
+- **Estilo plastilina** (por defecto): materiales suaves tipo arcilla, sin post-procesado ni texturas pesadas, menos hojas y menos triángulos. En mis pruebas va unas **4 veces más rápido** que el estilo detallado.
+- El estilo **Detallado** sigue disponible en Ajustes → Gráficos → Estilo visual (se recarga el juego al cambiarlo).
+- **Música de fondo** generada en el momento: canción alegre de día y tranquila de noche (marimba, bajo, acordes suaves, melodía y percusión ligera), con melodías nuevas cada vuelta. Se baja sola en la cueva y en el jardín secreto. Se quitó el zumbido constante del ambiente anterior.
+
 ## Gráficos y ambiente
 - **Modo rendimiento** (P → Ajustes → Gráficos): más FPS con los mismos gráficos y texturas. Baja un poco la resolución solo cuando los FPS caen y la vuelve a subir cuando van bien, recalcula las sombras cada 2 cuadros y en la cueva no dibuja lo que tapa la niebla. Opción **Mostrar FPS** para ver el contador.
 - Niebla que se acumula en los valles y toma el color del sol, rayos de sol entre los árboles.

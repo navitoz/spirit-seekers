@@ -18,7 +18,7 @@ export const QUALITIES = {
 };
 
 const DEFAULTS = {
-  sens: 1, invertY: false, fov: 58, quality: 'alta', perf: false, showFps: false, rays: true, weather: true, shake: true, numbers: true, hint: true,
+  sens: 1, invertY: false, fov: 58, quality: 'alta', style: 'plastilina', perf: false, showFps: false, rays: true, weather: true, shake: true, numbers: true, hint: true,
   vol: 0.8, music: 0.6, sfx: 1, keys: Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])),
 };
 
@@ -78,6 +78,9 @@ export class SettingsPanel {
       h += '</div><p class="note">Fijas: ratón para mirar y disparar · clic derecho capturar · Tab enciclopedia · P / Esc pausa · rueda acercar la cámara.</p>';
       h += '<button class="btn small" id="sResetKeys">Restaurar teclas</button>';
     } else if (this.tab === 'graficos') {
+      const cur = this.game.styleLoaded || S.style;
+      h += '<div class="row"><span>Estilo visual</span><div class="seg">' + [['plastilina', '🧸 Plastilina (rápido)'], ['detallado', '🌿 Detallado']].map(([k, n]) => `<button data-st="${k}" class="${S.style === k ? 'on' : ''}">${n}</button>`).join('') + '</div></div>';
+      if (S.style !== cur) h += '<p class="note">El nuevo estilo se aplica al recargar. <button class="btn small" id="sReload">Recargar ahora</button> (tu partida está guardada)</p>';
       h += '<div class="row"><span>Calidad</span><div class="seg">' + Object.entries(QUALITIES).map(([k, q]) => `<button data-q="${k}" class="${S.quality === k ? 'on' : ''}">${q.name}</button>`).join('') + '</div></div>';
       h += check('sPerf', 'Modo rendimiento', S.perf, 'Más FPS con los mismos gráficos: ajusta la resolución según los FPS y optimiza sombras');
       h += check('sFps', 'Mostrar FPS', S.showFps);
@@ -86,7 +89,7 @@ export class SettingsPanel {
       h += check('sShake', 'Temblor de cámara', S.shake);
       h += check('sNums', 'Números de daño', S.numbers);
       h += check('sHint', 'Mostrar ayuda de teclas', S.hint);
-      h += '<p class="note">Si el juego va lento, activa primero el <b>Modo rendimiento</b> (no cambia el aspecto). Si aún va lento, prueba <b>Media</b>.</p>';
+      h += '<p class="note">El estilo <b>Plastilina</b> es el más fluido. Si aún va lento, activa el <b>Modo rendimiento</b> o prueba <b>Media</b>.</p>';
     } else {
       h += range('sVol', 'Volumen general', 0, 1, 0.05, S.vol, v => Math.round(v * 100) + '%');
       h += range('sMusic', 'Música y ambiente', 0, 1, 0.05, S.music, v => Math.round(v * 100) + '%');
@@ -98,7 +101,9 @@ export class SettingsPanel {
     bindR('sSens', 'sens'); bindR('sFov', 'fov'); bindR('sVol', 'vol'); bindR('sMusic', 'music'); bindR('sSfx', 'sfx');
     bindC('sPerf', 'perf'); bindC('sFps', 'showFps'); bindC('sInv', 'invertY'); bindC('sRays', 'rays'); bindC('sWeather', 'weather'); bindC('sShake', 'shake'); bindC('sNums', 'numbers'); bindC('sHint', 'hint');
     document.querySelectorAll('#setBody .kbtn').forEach(b => b.onclick = () => { this.waiting = b.dataset.k; this.render(); });
-    document.querySelectorAll('#setBody .seg button').forEach(b => b.onclick = () => { S.quality = b.dataset.q; this.commit(); this.render(); });
+    document.querySelectorAll('#setBody .seg button[data-q]').forEach(b => b.onclick = () => { S.quality = b.dataset.q; this.commit(); this.render(); });
+    document.querySelectorAll('#setBody .seg button[data-st]').forEach(b => b.onclick = () => { S.style = b.dataset.st; this.commit(); this.render(); });
+    const rl = $('sReload'); if (rl) rl.onclick = () => { this.game.writeSave?.(); location.reload(); };
     const rk = $('sResetKeys'); if (rk) rk.onclick = () => { S.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); this.commit(); this.render(); };
   }
 }

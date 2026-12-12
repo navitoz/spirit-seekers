@@ -20,6 +20,7 @@ import { Enemies, Combat, MONSTER_MODELS } from './enemies.js';
 import { FX, Powers, COMBOS } from './powers.js';
 import { Weather, godRaysShader } from './atmos.js';
 import { loadSettings, saveSettings, QUALITIES, SettingsPanel } from './settings.js';
+import { STYLE } from './textures.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
 
@@ -84,7 +85,7 @@ class Game {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITIES[this.quality]?.ratio || 1) * (this.settings?.perf ? (this.dynScale || 1) : 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITIES[this.quality]?.ratio || 1, STYLE.clay ? 1.25 : 9) * (this.settings?.perf ? (this.dynScale || 1) : 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
@@ -96,7 +97,8 @@ class Game {
     this.quality = q; this.settings.quality = q;
     this.renderer.shadowMap.enabled = Q.shadows > 0;
     const sun = this.world?.sun;
-    if (sun && Q.shadows && sun.shadow.mapSize.x !== Q.shadows) { sun.shadow.mapSize.set(Q.shadows, Q.shadows); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    const shs = STYLE.clay ? Math.min(Q.shadows, 1024) : Q.shadows;
+    if (sun && shs && sun.shadow.mapSize.x !== shs) { sun.shadow.mapSize.set(shs, shs); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (prevShadows !== Q.shadows > 0) this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     this.resize();
   }
@@ -124,6 +126,7 @@ class Game {
     prepareHeroClips(this.gltf.Hero_Rig.animations);
     $('loadtxt').textContent = 'Creando la isla…';
     await new Promise(r => setTimeout(r, 30));
+    STYLE.clay = this.settings.style !== 'detallado'; this.styleLoaded = STYLE.clay ? 'plastilina' : 'detallado';
     this.world = new World(this.scene);
     this.world.time = this.save.time || 0.3;
     this.particles = new Particles(this.scene);
@@ -141,7 +144,9 @@ class Game {
     this.buildChests();
     this.buildBeam();
     this.partyLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.6); this.scene.add(l); return l; });
-    // post-proceso (bloom = brillo mágico)
+    if (STYLE.clay) this.clayLook();
+    // post-proceso (bloom = brillo mágico): solo en el estilo detallado
+    if (!STYLE.clay) {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.rays = new ShaderPass(godRaysShader());
@@ -165,6 +170,7 @@ class Game {
           gl_FragColor = c; }`,
     });
     this.composer.addPass(this.grade);
+    }
     this.resize();
     $('loadbar').style.width = '100%';
     this.ui.show('loading', false);
@@ -984,7 +990,27 @@ class Game {
     }
   }
 
+  // acabado plastilina: superficies lisas con un brillo suave (sin texturas ni post-proceso)
+  clayLook() {
+    this.renderer.toneMappingExposure = 1.12;
+    if (this.world.sun) { this.world.sun.shadow.radius = 5; if (this.world.sun.shadow.mapSize.x > 1024) { this.world.sun.shadow.mapSize.set(1024, 1024); this.world.sun.shadow.map?.dispose(); this.world.sun.shadow.map = null; } }
+    this.claySweep();
+  }
+  claySweep() {
+    this.scene.traverse(o => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) {
+        if (m.userData.clay || !m.isMeshStandardMaterial || m.transparent) continue;
+        m.userData.clay = true;
+        if (m.roughness > 0.6 && !m.vertexColors) m.roughness = 0.58;
+        else if (m.roughness > 0.6) m.roughness = Math.max(0.62, m.roughness - 0.2);
+        m.metalness = Math.min(m.metalness, 0.05);
+      }
+    });
+  }
+
   render() {
+    if (STYLE.clay) { this.clayT = (this.clayT || 0) + 1; if (this.clayT % 120 === 0) this.claySweep(); }
     if (this.quality !== 'baja' && this.composer) {
       this.bloom.strength = 0.42 + this.world.night * 0.45;
       // rayos de sol: posición del sol en pantalla

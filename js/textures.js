@@ -152,7 +152,10 @@ const KINDS = {
 };
 
 // Añade textura proyectada en coordenadas del mundo a un material estándar (sirve con instancias).
+// estilo visual global: 'clay' = plastilina (rápido), si no = detallado
+export const STYLE = { clay: true };
 export function texturize(mat, kind) {
+  if (STYLE.clay) return mat;
   const K = KINDS[kind]; if (!K || mat.userData.tex) return mat;
   mat.userData.tex = kind;
   const tex = detailTex(K.tex);
